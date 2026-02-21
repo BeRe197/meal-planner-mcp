@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app.api.v1 import router as v1_router
 from app.database import engine
+from app.mcp import mcp
 
 
 @asynccontextmanager
@@ -34,6 +35,7 @@ app.add_middleware(
 )
 
 app.include_router(v1_router, prefix="/api/v1")
+app.mount("/mcp", mcp.http_app())
 
 
 @app.get("/api/health", tags=["health"])
