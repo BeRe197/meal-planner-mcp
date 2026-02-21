@@ -4,6 +4,12 @@ import withPWA from "@ducanh2912/next-pwa";
 const nextConfig: NextConfig = {
     output: "standalone",
 
+    // Next.js 16 enables Turbopack by default. The next-pwa plugin adds a
+    // webpack config internally; declaring an (empty) turbopack config
+    // satisfies the requirement that both keys are present and silences the
+    // build-time error.
+    turbopack: {},
+
     // When running the dev server directly (outside Docker), proxy /api/* to
     // the backend on port 8000. In Docker, nginx handles this instead.
     async rewrites() {
