@@ -7,7 +7,7 @@ Run from backend/:
 
 import asyncio
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 
@@ -251,8 +251,9 @@ DAY_MAP: list[DayOfWeekEnum] = [
     DayOfWeekEnum.sonntag,
 ]
 
-# Week 1: Monday 2026-02-16
-WEEK_START = date(2026, 2, 16)
+# Current week's Monday (dynamic)
+_today = date.today()
+WEEK_START = _today - timedelta(days=_today.weekday())
 
 
 async def _get_or_create_ingredient(
