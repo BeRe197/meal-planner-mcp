@@ -19,11 +19,11 @@ dev:
 
 # Run Alembic migrations inside the running backend container
 migrate:
-	docker compose exec backend uv run alembic upgrade head
+	docker compose exec backend alembic upgrade head
 
 # Seed the database with sample data
 seed:
-	docker compose exec backend uv run python -m app.seed
+	docker compose exec backend python -m app.seed
 
 # Open a shell inside the backend container
 shell-backend:
