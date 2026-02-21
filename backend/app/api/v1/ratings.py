@@ -1,0 +1,78 @@
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.models.rating import Rating
+from app.models.recipe import Recipe
+from app.schemas.rating import RatingCreate, RatingResponse, RatingSummaryItem
+
+router = APIRouter()
+
+
+@router.post("/", response_model=RatingResponse, status_code=201)
+async def create_rating(
+    body: RatingCreate,
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    # Verify recipe exists and is active
+    result = await db.execute(
+        select(Recipe).where(Recipe.id == body.recipe_id, Recipe.is_active.is_(True))
+    )
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+
+    rating = Rating(
+        recipe_id=body.recipe_id,
+        meal_plan_entry_id=body.meal_plan_entry_id,
+        score=body.score,
+        comment=body.comment,
+        cooked_on=body.cooked_on,
+    )
+    db.add(rating)
+    await db.commit()
+    await db.refresh(rating)
+    return rating
+
+
+@router.get("/recipe/{recipe_id}", response_model=list[RatingResponse])
+async def get_ratings_for_recipe(
+    recipe_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    result = await db.execute(
+        select(Rating)
+        .where(Rating.recipe_id == recipe_id)
+        .order_by(Rating.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+@router.get("/summary", response_model=list[RatingSummaryItem])
+async def get_ratings_summary(
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    result = await db.execute(
+        select(
+            Rating.recipe_id,
+            Recipe.name.label("recipe_name"),
+            func.avg(Rating.score).label("avg_score"),
+            func.count(Rating.id).label("rating_count"),
+        )
+        .join(Recipe, Rating.recipe_id == Recipe.id)
+        .where(Recipe.is_active.is_(True))
+        .group_by(Rating.recipe_id, Recipe.name)
+        .order_by(func.avg(Rating.score).desc())
+    )
+    return [
+        RatingSummaryItem(
+            recipe_id=recipe_id,
+            recipe_name=recipe_name,
+            avg_score=float(avg_score),
+            rating_count=int(rating_count),
+        )
+        for recipe_id, recipe_name, avg_score, rating_count in result.all()
+    ]

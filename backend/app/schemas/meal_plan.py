@@ -1,0 +1,71 @@
+import uuid
+from datetime import date, datetime
+
+from pydantic import BaseModel, ConfigDict
+
+from app.models.meal_plan_entry import DayOfWeekEnum, MealTypeEnum
+from app.schemas.recipe import RecipeResponse
+
+
+class MealPlanEntryCreate(BaseModel):
+    recipe_id: uuid.UUID
+    day_of_week: DayOfWeekEnum
+    meal_type: MealTypeEnum
+    planned_servings: int | None = None
+
+
+class MealPlanEntrySimple(BaseModel):
+    id: uuid.UUID
+    recipe_id: uuid.UUID
+    recipe_name: str
+    day_of_week: DayOfWeekEnum
+    meal_type: MealTypeEnum
+    planned_servings: int | None
+
+
+class MealPlanEntryResponse(BaseModel):
+    id: uuid.UUID
+    recipe_id: uuid.UUID
+    day_of_week: DayOfWeekEnum
+    meal_type: MealTypeEnum
+    planned_servings: int | None
+    recipe: RecipeResponse
+
+
+class MealPlanCreate(BaseModel):
+    week_start: date
+    servings: int = 2
+    notes: str | None = None
+    generated_by: str | None = None
+    entries: list[MealPlanEntryCreate] = []
+
+
+class MealPlanUpdate(BaseModel):
+    servings: int | None = None
+    notes: str | None = None
+    generated_by: str | None = None
+    entries: list[MealPlanEntryCreate] | None = None
+
+
+class MealPlanListResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    week_start: date
+    servings: int
+    notes: str | None
+    generated_by: str | None
+    created_at: datetime
+    entries: list[MealPlanEntrySimple] = []
+
+
+class MealPlanResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    week_start: date
+    servings: int
+    notes: str | None
+    generated_by: str | None
+    created_at: datetime
+    entries: list[MealPlanEntryResponse] = []
