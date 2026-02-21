@@ -9,12 +9,15 @@ from app.api.v1 import router as v1_router
 from app.database import engine
 from app.mcp import mcp
 
+mcp_app = mcp.http_app(path="/")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     async with engine.connect() as conn:
         await conn.execute(text("SELECT 1"))
-    yield
+    async with mcp_app.lifespan(app):
+        yield
 
 
 app = FastAPI(
@@ -35,7 +38,7 @@ app.add_middleware(
 )
 
 app.include_router(v1_router, prefix="/api/v1")
-app.mount("/mcp", mcp.http_app())
+app.mount("/mcp", mcp_app)
 
 
 @app.get("/api/health", tags=["health"])
