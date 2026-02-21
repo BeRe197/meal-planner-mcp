@@ -1,5 +1,7 @@
 // Typed API client for the meal-planner backend
-const API_BASE = `${process.env.REACT_APP_API_BASE_URL}/api/v1`;
+// Relative URL — nginx proxies /api/* to the backend, so this works for both
+// dev (access via http://localhost) and production.
+const API_BASE = "/api/v1";
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
 
