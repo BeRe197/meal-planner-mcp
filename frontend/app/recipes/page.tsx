@@ -1,0 +1,187 @@
+"use client";
+
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { BookOpen, Plus, Search, Loader2, X } from "lucide-react";
+import { useState, useDeferredValue } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { RecipeCard } from "@/components/RecipeCard";
+import { recipesApi, DIFFICULTY_LABELS, type Difficulty } from "@/lib/api";
+
+const DIFFICULTIES: Difficulty[] = ["einfach", "mittel", "schwer"];
+
+const COMMON_TAGS = [
+  "vegetarisch",
+  "vegan",
+  "glutenfrei",
+  "schnell",
+  "meal-prep",
+  "suppe",
+  "salat",
+  "pasta",
+  "fleisch",
+  "fisch",
+];
+
+export default function RecipesPage() {
+  const [search, setSearch] = useState("");
+  const [difficulty, setDifficulty] = useState<Difficulty | "">("");
+  const [activeTags, setActiveTags] = useState<string[]>([]);
+
+  const deferredSearch = useDeferredValue(search);
+
+  const { data: recipes, isLoading } = useQuery({
+    queryKey: ["recipes", deferredSearch, difficulty, activeTags],
+    queryFn: () =>
+      recipesApi.list({
+        search: deferredSearch || undefined,
+        difficulty: difficulty || undefined,
+        tags: activeTags.length ? activeTags : undefined,
+      }),
+    staleTime: 30_000,
+  });
+
+  function toggleTag(tag: string) {
+    setActiveTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setDifficulty("");
+    setActiveTags([]);
+  }
+
+  const hasFilters = search || difficulty || activeTags.length > 0;
+
+  return (
+    <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">Rezepte</h1>
+        <Link href="/recipes/new">
+          <Button size="sm" className="gap-1.5">
+            <Plus className="h-4 w-4" />
+            Neu
+          </Button>
+        </Link>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-col gap-3">
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+            <Input
+              placeholder="Rezept suchen…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-8"
+            />
+          </div>
+          <Select
+            value={difficulty}
+            onValueChange={(v) => setDifficulty(v === "alle" ? "" : (v as Difficulty))}
+          >
+            <SelectTrigger className="w-36">
+              <SelectValue placeholder="Schwierigkeit" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="alle">Alle</SelectItem>
+              {DIFFICULTIES.map((d) => (
+                <SelectItem key={d} value={d}>
+                  {DIFFICULTY_LABELS[d]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Tag chips */}
+        <div className="flex flex-wrap gap-1.5">
+          {COMMON_TAGS.map((tag) => (
+            <button
+              key={tag}
+              onClick={() => toggleTag(tag)}
+              className="focus:outline-none"
+            >
+              <Badge
+                variant={activeTags.includes(tag) ? "default" : "outline"}
+                className="cursor-pointer text-xs"
+              >
+                {tag}
+              </Badge>
+            </button>
+          ))}
+          {hasFilters && (
+            <button onClick={clearFilters} className="focus:outline-none">
+              <Badge
+                variant="secondary"
+                className="cursor-pointer text-xs gap-1"
+              >
+                <X className="h-3 w-3" />
+                Zurücksetzen
+              </Badge>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Results */}
+      {isLoading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : recipes?.length === 0 ? (
+        <div className="flex flex-col items-center gap-4 py-16 text-center">
+          <BookOpen className="h-12 w-12 text-muted-foreground" />
+          <div>
+            <p className="font-medium text-muted-foreground">
+              {hasFilters ? "Keine Rezepte gefunden." : "Noch keine Rezepte vorhanden."}
+            </p>
+            {!hasFilters && (
+              <p className="text-sm text-muted-foreground mt-1">
+                Erstelle dein erstes Rezept.
+              </p>
+            )}
+          </div>
+          {!hasFilters && (
+            <Link href="/recipes/new">
+              <Button>Rezept erstellen</Button>
+            </Link>
+          )}
+          {hasFilters && (
+            <Button variant="outline" onClick={clearFilters}>
+              Filter zurücksetzen
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {(recipes ?? []).map((recipe) => (
+            <RecipeCard key={recipe.id} recipe={recipe} />
+          ))}
+        </div>
+      )}
+
+      {/* Mobile FAB */}
+      <div className="fixed bottom-[calc(var(--bottom-nav-h)+1rem)] right-4 sm:hidden">
+        <Link href="/recipes/new">
+          <Button size="icon" className="h-14 w-14 rounded-full shadow-lg">
+            <Plus className="h-6 w-6" />
+          </Button>
+        </Link>
+      </div>
+    </div>
+  );
+}
