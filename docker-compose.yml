@@ -9,7 +9,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - internal
-    restart: unless-stopped
+    restart: always
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
@@ -30,7 +30,7 @@ services:
         condition: service_healthy
     networks:
       - internal
-    restart: unless-stopped
+    restart: always
 
   frontend:
     build:
@@ -43,7 +43,7 @@ services:
       - backend
     networks:
       - internal
-    restart: unless-stopped
+    restart: always
 
   nginx:
     image: nginx:1.27-alpine
@@ -56,7 +56,7 @@ services:
       - frontend
     networks:
       - internal
-    restart: unless-stopped
+    restart: always
 
 networks:
   internal:
