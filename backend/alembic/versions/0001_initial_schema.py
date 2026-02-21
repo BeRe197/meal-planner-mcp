@@ -21,15 +21,27 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # --- Enum types ---
-    op.execute("CREATE TYPE difficulty AS ENUM ('einfach', 'mittel', 'schwer')")
-    op.execute(
-        "CREATE TYPE day_of_week AS ENUM ("
-        "'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag')"
-    )
-    op.execute(
-        "CREATE TYPE meal_type AS ENUM ('frühstück', 'mittagessen', 'abendessen')"
-    )
+    # --- Enum types (idempotent) ---
+    op.execute("""
+        DO $$ BEGIN
+            CREATE TYPE difficulty AS ENUM ('einfach', 'mittel', 'schwer');
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$
+    """)
+    op.execute("""
+        DO $$ BEGIN
+            CREATE TYPE day_of_week AS ENUM (
+                'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag'
+            );
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$
+    """)
+    op.execute("""
+        DO $$ BEGIN
+            CREATE TYPE meal_type AS ENUM ('frühstück', 'mittagessen', 'abendessen');
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$
+    """)
 
     # --- ingredients ---
     op.create_table(
@@ -62,7 +74,7 @@ def upgrade() -> None:
         sa.Column("cook_time_minutes", sa.Integer(), nullable=True),
         sa.Column(
             "difficulty",
-            sa.Enum("einfach", "mittel", "schwer", name="difficulty", create_type=False),
+            postgresql.ENUM("einfach", "mittel", "schwer", name="difficulty", create_type=False),
             nullable=False,
         ),
         sa.Column(
@@ -148,7 +160,7 @@ def upgrade() -> None:
         ),
         sa.Column(
             "day_of_week",
-            sa.Enum(
+            postgresql.ENUM(
                 "montag",
                 "dienstag",
                 "mittwoch",
@@ -163,7 +175,7 @@ def upgrade() -> None:
         ),
         sa.Column(
             "meal_type",
-            sa.Enum(
+            postgresql.ENUM(
                 "frühstück",
                 "mittagessen",
                 "abendessen",
