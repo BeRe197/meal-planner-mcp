@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, CalendarDays, BookOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const navItems = [
   { href: "/", label: "Start", icon: Home },
@@ -38,6 +39,9 @@ export function BottomNav() {
             </Link>
           );
         })}
+        <div className="flex items-center justify-center px-2 text-muted-foreground">
+          <ThemeToggle />
+        </div>
       </div>
     </nav>
   );

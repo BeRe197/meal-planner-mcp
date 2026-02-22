@@ -3,6 +3,7 @@
 import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { useTheme } from "next-themes";
 import { ArrowLeft, ArrowRight, ChefHat, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -43,9 +44,19 @@ export default function CookModePage({
 }) {
   const { id } = use(params);
   const router = useRouter();
+  const { theme, setTheme } = useTheme();
 
   // step === -1 means "ingredients overview", 0+ means step index
   const [step, setStep] = useState(-1);
+
+  // Switch to dark mode while cooking — easier on the eyes.
+  // Remove this effect if you prefer to keep the user's chosen theme.
+  useEffect(() => {
+    const previousTheme = theme;
+    setTheme("dark");
+    return () => setTheme(previousTheme ?? "system");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const { data: recipe, isLoading } = useQuery({
     queryKey: ["recipe", id],
