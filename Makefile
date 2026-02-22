@@ -1,4 +1,4 @@
-.PHONY: up down logs seed migrate shell-backend shell-db build dev
+.PHONY: up down logs seed migrate shell-backend shell-db build dev get-cert
 
 # Production stack
 up:
@@ -32,3 +32,8 @@ shell-backend:
 # Open a psql shell inside the database container
 shell-db:
 	docker compose exec db psql -U $${POSTGRES_USER} -d $${POSTGRES_DB}
+
+# Extract the self-signed TLS certificate for installing in client trust stores
+get-cert:
+	docker compose cp nginx:/etc/nginx/certs/selfsigned.crt ./selfsigned.crt
+	@echo "Certificate saved to ./selfsigned.crt — install it in your system trust store."

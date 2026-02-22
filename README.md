@@ -8,10 +8,11 @@ A self-hosted weekly meal planning app with a recipe database, shopping-list gen
                         ┌─────────────────────────────────────────┐
                         │          Raspberry Pi 5 (Docker)        │
                         │                                         │
-Browser / Claude ──────▶│  nginx :80                              │
+Browser / Claude ──────▶│  nginx :443 (HTTPS, self-signed cert)   │
                         │    ├── /api/mcp  ──▶ backend:8000/mcp   │
                         │    ├── /api/*    ──▶ backend:8000       │
                         │    └── /*        ──▶ frontend:3000      │
+                        │  (port 80 redirects to 443)             │
                         │                                         │
                         │  backend (FastAPI + FastMCP)            │
                         │    └── PostgreSQL (db:5432)             │
@@ -35,6 +36,7 @@ cd meal-planner
 # 2. Create and fill in your .env file
 cp .env.example .env
 # Edit .env: set POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DATABASE_URL, SECRET_KEY
+# Also set PI_IP to your Raspberry Pi's local IP (e.g. 192.168.1.100)
 
 # 3. Build and start
 make build
@@ -51,26 +53,65 @@ make seed
 
 | Service | URL |
 |---------|-----|
-| Frontend | http://\<pi-ip\>/ |
-| API docs | http://\<pi-ip\>/api/docs |
-| Health check | http://\<pi-ip\>/api/health |
-| MCP endpoint | http://\<pi-ip\>/api/mcp |
+| Frontend | https://\<pi-ip\>/ |
+| API docs | https://\<pi-ip\>/api/docs |
+| Health check | https://\<pi-ip\>/api/health |
+| MCP endpoint | https://\<pi-ip\>/api/mcp |
+
+Port 80 redirects to HTTPS automatically.
+
+## Trusting the Self-Signed Certificate
+
+The stack generates a self-signed TLS certificate on first startup (valid 10 years, bound to `PI_IP`). Each client needs to trust it once.
+
+### Extract the certificate
+
+```bash
+make get-cert
+# saves selfsigned.crt to the current directory
+```
+
+### Browser
+
+Navigate to `https://<pi-ip>/` → click **Advanced** → **Proceed** (Chrome) or **Accept the Risk** (Firefox). You only need to do this once per browser.
+
+### macOS (for Claude Desktop)
+
+1. Run `make get-cert` on the Pi, then copy `selfsigned.crt` to your Mac
+2. Double-click `selfsigned.crt` → Keychain Access opens
+3. Find the cert → double-click → expand **Trust** → set **"When using this certificate"** to **Always Trust**
+4. Restart Claude Desktop
+
+### Windows (for Claude Desktop)
+
+1. Run `make get-cert` on the Pi, copy `selfsigned.crt` to your Windows machine
+2. Double-click `selfsigned.crt` → **Install Certificate**
+3. Store location: **Local Machine** → **Place all certificates in the following store** → **Trusted Root Certification Authorities**
+4. Restart Claude Desktop
+
+### Linux (for Claude Desktop)
+
+```bash
+sudo cp selfsigned.crt /usr/local/share/ca-certificates/meal-planner.crt
+sudo update-ca-certificates
+```
 
 ## Claude Desktop MCP Configuration
 
-Add the following to your Claude Desktop config (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+After trusting the certificate, add the following to your Claude Desktop config (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
 
 ```json
 {
   "mcpServers": {
     "meal-planner": {
-      "url": "http://<pi-ip>/api/mcp"
+      "transport": "sse",
+      "url": "https://<pi-ip>/api/mcp"
     }
   }
 }
 ```
 
-Replace `<pi-ip>` with your Raspberry Pi's local IP address (e.g. `192.168.1.42`).
+Replace `<pi-ip>` with your Raspberry Pi's local IP address (e.g. `192.168.1.100`).
 
 ## Makefile Targets
 
@@ -83,6 +124,7 @@ Replace `<pi-ip>` with your Raspberry Pi's local IP address (e.g. `192.168.1.42`
 | `make dev` | Start development stack with hot reload |
 | `make migrate` | Run Alembic migrations |
 | `make seed` | Seed the DB with sample recipes and meal plan |
+| `make get-cert` | Extract self-signed cert to `./selfsigned.crt` for client trust |
 | `make shell-backend` | Open a bash shell in the backend container |
 | `make shell-db` | Open a psql shell in the database container |
 
@@ -96,7 +138,7 @@ make dev
 In dev mode, ports are exposed directly:
 - `localhost:8000` — FastAPI backend
 - `localhost:3000` — Next.js frontend
-- `localhost:80` — nginx (same as production)
+- `localhost:80` / `localhost:443` — nginx
 
 ### Backend
 
