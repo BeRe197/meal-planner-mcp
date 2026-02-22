@@ -107,6 +107,9 @@ http {
             proxy_set_header   X-Real-IP         $remote_addr;
             proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto $scheme;
+            # Rewrite http:// → https:// in Location headers so that FastAPI's
+            # trailing-slash redirects (307) stay on the same scheme as the client.
+            proxy_redirect     http://$host https://$host;
         }
 
         # Next.js frontend
