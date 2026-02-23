@@ -184,6 +184,12 @@ export interface RatingCreate {
     cooked_on?: string;
 }
 
+export interface RatingUpdate {
+    score?: number;
+    comment?: string;
+    cooked_on?: string;
+}
+
 export interface IngredientCreate {
     name: string;
     unit?: string;
@@ -197,12 +203,12 @@ async function request<T>(
 ): Promise<T> {
     const url = `${API_BASE}${endpoint}`;
     const res = await fetch(url, {
-        headers: {"Content-Type": "application/json", ...options?.headers},
+        headers: { "Content-Type": "application/json", ...options?.headers },
         ...options,
     });
 
     if (!res.ok) {
-        const err = await res.json().catch(() => ({detail: `HTTP ${res.status}`}));
+        const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
         throw new Error(err.detail ?? `HTTP ${res.status}`);
     }
 
@@ -244,7 +250,7 @@ export const recipesApi = {
         }),
 
     delete: (id: string): Promise<void> =>
-        request<void>(`/recipes/${id}`, {method: "DELETE"}),
+        request<void>(`/recipes/${id}`, { method: "DELETE" }),
 };
 
 // ─── Ingredients ──────────────────────────────────────────────────────────────
@@ -260,7 +266,7 @@ export const ingredientsApi = {
 
     findOrCreate: async (name: string, unit?: string): Promise<Ingredient> => {
         try {
-            return await ingredientsApi.create({name, unit});
+            return await ingredientsApi.create({ name, unit });
         } catch (e) {
             // 409 = already exists → fetch and find by name
             if (e instanceof Error && e.message.includes("409")) {
@@ -296,7 +302,7 @@ export const mealPlansApi = {
         }),
 
     delete: (id: string): Promise<void> =>
-        request<void>(`/meal-plans/${id}`, {method: "DELETE"}),
+        request<void>(`/meal-plans/${id}`, { method: "DELETE" }),
 
     getShoppingList: (id: string): Promise<ShoppingList> =>
         request<ShoppingList>(`/meal-plans/${id}/shopping-list`),
@@ -318,6 +324,15 @@ export const ratingsApi = {
             method: "POST",
             body: JSON.stringify(data),
         }),
+
+    update: (id: string, data: RatingUpdate): Promise<Rating> =>
+        request<Rating>(`/ratings/${id}`, {
+            method: "PUT",
+            body: JSON.stringify(data),
+        }),
+
+    delete: (id: string): Promise<void> =>
+        request<void>(`/ratings/${id}`, { method: "DELETE" }),
 
     forRecipe: (recipeId: string): Promise<Rating[]> =>
         request<Rating[]>(`/ratings/recipe/${recipeId}`),

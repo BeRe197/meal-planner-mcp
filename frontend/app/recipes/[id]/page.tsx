@@ -22,6 +22,15 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
+  DialogClose,
+} from "@/components/ui/dialog";
 import { StarRating } from "@/components/StarRating";
 import {
   recipesApi,
@@ -30,6 +39,8 @@ import {
   formatTime,
   DIFFICULTY_LABELS,
   type RatingCreate,
+  type RatingUpdate,
+  type Rating,
 } from "@/lib/api";
 import { format, parseISO } from "date-fns";
 import { de } from "date-fns/locale";
@@ -105,6 +116,89 @@ function RatingForm({ recipeId }: { recipeId: string }) {
   );
 }
 
+// ─── Edit Rating Dialog ───────────────────────────────────────────────────────
+
+function EditRatingDialog({
+  rating,
+  recipeId,
+  open,
+  onOpenChange,
+}: {
+  rating: Rating;
+  recipeId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [score, setScore] = useState(rating.score);
+  const [comment, setComment] = useState(rating.comment || "");
+  const [cookedOn, setCookedOn] = useState(rating.cooked_on || "");
+  const qc = useQueryClient();
+
+  const { mutate, isPending } = useMutation({
+    mutationFn: (data: RatingUpdate) => ratingsApi.update(rating.id, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["ratings", recipeId] });
+      qc.invalidateQueries({ queryKey: ["ratings-summary"] });
+      toast.success("Bewertung aktualisiert");
+      onOpenChange(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  function submit() {
+    if (score === 0) return;
+    mutate({
+      score,
+      comment: comment.trim() || undefined,
+      cooked_on: cookedOn || undefined,
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[425px]">
+        <DialogHeader>
+          <DialogTitle>Bewertung bearbeiten</DialogTitle>
+        </DialogHeader>
+        <div className="grid gap-4 py-4">
+          <div className="flex flex-col gap-1.5">
+            <Label>Deine Bewertung</Label>
+            <StarRating value={score} onChange={setScore} size="lg" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="editCookedOn">Gekocht am</Label>
+            <Input
+              id="editCookedOn"
+              type="date"
+              value={cookedOn}
+              onChange={(e) => setCookedOn(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="editComment">Kommentar (optional)</Label>
+            <Textarea
+              id="editComment"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder="Was hat dir gefallen oder nicht?"
+              rows={3}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Abbrechen</Button>
+          </DialogClose>
+          <Button onClick={submit} disabled={isPending || score === 0}>
+            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Speichern
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function RecipeDetailPage({
@@ -140,6 +234,22 @@ export default function RecipeDetailPage({
   function handleDelete() {
     if (confirm("Rezept wirklich löschen?")) deleteRecipe();
   }
+
+  const { mutate: deleteRating } = useMutation({
+    mutationFn: (ratingId: string) => ratingsApi.delete(ratingId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["ratings", id] });
+      qc.invalidateQueries({ queryKey: ["ratings-summary"] });
+      toast.success("Bewertung gelöscht");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  function handleDeleteRating(ratingId: string) {
+    if (confirm("Bewertung wirklich löschen?")) deleteRating(ratingId);
+  }
+
+  const [editingRating, setEditingRating] = useState<Rating | null>(null);
 
   if (isLoading) {
     return (
@@ -334,9 +444,27 @@ export default function RecipeDetailPage({
             <Separator />
             <div className="flex flex-col gap-3">
               {ratings.map((r) => (
-                <Card key={r.id}>
+                <Card key={r.id} className="relative group">
+                  <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      onClick={() => setEditingRating(r)}
+                    >
+                      <Edit className="h-4 w-4 text-muted-foreground" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 hover:text-destructive"
+                      onClick={() => handleDeleteRating(r.id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                   <CardContent className="p-3 flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 pr-16">
                       <StarRating value={r.score} size="sm" />
                       <span className="text-xs text-muted-foreground">
                         {r.cooked_on
@@ -351,6 +479,14 @@ export default function RecipeDetailPage({
                 </Card>
               ))}
             </div>
+            {editingRating && (
+              <EditRatingDialog
+                rating={editingRating}
+                recipeId={id}
+                open={!!editingRating}
+                onOpenChange={(open) => !open && setEditingRating(null)}
+              />
+            )}
           </>
         )}
       </section>

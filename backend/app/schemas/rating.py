@@ -12,6 +12,12 @@ class RatingCreate(BaseModel):
     cooked_on: date | None = None
 
 
+class RatingUpdate(BaseModel):
+    score: int | None = Field(None, ge=1, le=5)
+    comment: str | None = None
+    cooked_on: date | None = None
+
+
 class RatingResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -7,8 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.rating import Rating
+from app.models.rating import Rating
 from app.models.recipe import Recipe
-from app.schemas.rating import RatingCreate, RatingResponse, RatingSummaryItem
+from app.schemas.rating import RatingCreate, RatingResponse, RatingSummaryItem, RatingUpdate
 
 router = APIRouter()
 
@@ -36,6 +37,40 @@ async def create_rating(
     await db.commit()
     await db.refresh(rating)
     return rating
+
+
+@router.put("/{rating_id}", response_model=RatingResponse)
+async def update_rating(
+    rating_id: uuid.UUID,
+    body: RatingUpdate,
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    result = await db.execute(select(Rating).where(Rating.id == rating_id))
+    rating = result.scalar_one_or_none()
+    if rating is None:
+        raise HTTPException(status_code=404, detail="Rating not found")
+
+    update_data = body.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(rating, field, value)
+
+    await db.commit()
+    await db.refresh(rating)
+    return rating
+
+
+@router.delete("/{rating_id}", status_code=204)
+async def delete_rating(
+    rating_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    result = await db.execute(select(Rating).where(Rating.id == rating_id))
+    rating = result.scalar_one_or_none()
+    if rating is None:
+        raise HTTPException(status_code=404, detail="Rating not found")
+
+    await db.delete(rating)
+    await db.commit()
 
 
 @router.get("/recipe/{recipe_id}", response_model=list[RatingResponse])
