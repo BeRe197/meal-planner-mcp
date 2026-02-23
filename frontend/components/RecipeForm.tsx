@@ -205,10 +205,11 @@ export function RecipeForm({ recipe, onSuccess }: RecipeFormProps) {
     fields: ingredientFields,
     append: appendIngredient,
     remove: removeIngredient,
-    update: updateIngredient,
   } = useFieldArray({ control, name: "ingredients" });
 
   const tags = watch("tags");
+  const ingredientValues = watch("ingredients");
+  const instructionValues = watch("instructions");
 
   function handleInstructionDragEnd(event: DragEndEvent) {
     const { active, over } = event;
@@ -358,13 +359,8 @@ export function RecipeForm({ recipe, onSuccess }: RecipeFormProps) {
           {ingredientFields.map((field, i) => (
             <IngredientRow
               key={field.id}
-              value={{
-                ingredient_name: field.ingredient_name,
-                amount: field.amount,
-                unit: field.unit,
-                notes: field.notes,
-              }}
-              onChange={(v: IngredientRowValue) => updateIngredient(i, v)}
+              value={ingredientValues[i] ?? { ingredient_name: "", amount: "", unit: "", notes: "" }}
+              onChange={(v: IngredientRowValue) => setValue(`ingredients.${i}`, v)}
               onRemove={() => removeIngredient(i)}
               suggestions={ingredientSuggestions}
             />
@@ -402,7 +398,7 @@ export function RecipeForm({ recipe, onSuccess }: RecipeFormProps) {
                   key={field.id}
                   id={field.id}
                   index={i}
-                  value={field.value}
+                  value={instructionValues[i]?.value ?? ""}
                   onChange={(v) => setValue(`instructions.${i}.value`, v)}
                   onRemove={() => removeInstruction(i)}
                 />
