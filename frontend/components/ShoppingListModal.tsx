@@ -12,8 +12,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import { mealPlansApi } from "@/lib/api";
 import { useIsMobile } from "@/hooks/useIsMobile";
 
@@ -58,30 +56,28 @@ function ShoppingListContent({ planId }: { planId: string }) {
         {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
         {copied ? "Kopiert!" : "Kopieren"}
       </Button>
-      <ScrollArea className="max-h-[60vh]">
-        <ul className="flex flex-col divide-y divide-border">
-          {items.map((item, i) => (
-            <li key={i} className="py-2.5 flex items-start justify-between gap-4">
-              <div className="flex flex-col">
-                <span className="font-medium text-sm">{item.ingredient}</span>
-                <span className="text-xs text-muted-foreground">
-                  {item.recipes.join(", ")}
-                </span>
-              </div>
-              {(item.amount || item.unit) && (
-                <span className="text-sm text-right whitespace-nowrap shrink-0">
-                  {item.amount ? `${item.amount} ` : ""}{item.unit ?? ""}
-                </span>
-              )}
-            </li>
-          ))}
-          {items.length === 0 && (
-            <li className="py-8 text-center text-muted-foreground text-sm">
-              Keine Zutaten gefunden
-            </li>
-          )}
-        </ul>
-      </ScrollArea>
+      <ul className="flex flex-col divide-y divide-border">
+        {items.map((item, i) => (
+          <li key={i} className="py-2.5 flex items-start justify-between gap-4">
+            <div className="flex flex-col">
+              <span className="font-medium text-sm">{item.ingredient}</span>
+              <span className="text-xs text-muted-foreground">
+                {item.recipes.join(", ")}
+              </span>
+            </div>
+            {(item.amount || item.unit) && (
+              <span className="text-sm text-right whitespace-nowrap shrink-0">
+                {item.amount ? `${item.amount} ` : ""}{item.unit ?? ""}
+              </span>
+            )}
+          </li>
+        ))}
+        {items.length === 0 && (
+          <li className="py-8 text-center text-muted-foreground text-sm">
+            Keine Zutaten gefunden
+          </li>
+        )}
+      </ul>
     </div>
   );
 }
@@ -99,11 +95,13 @@ export function ShoppingListModal({ planId, open, onClose }: ShoppingListModalPr
   if (isMobile) {
     return (
       <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-        <SheetContent side="bottom" className="rounded-t-2xl max-h-[85vh]">
-          <SheetHeader className="mb-4">
+        <SheetContent side="bottom" className="rounded-t-2xl max-h-[85vh] flex flex-col overflow-hidden">
+          <SheetHeader className="mb-4 shrink-0">
             <SheetTitle>{title}</SheetTitle>
           </SheetHeader>
-          <ShoppingListContent planId={planId} />
+          <div className="flex-1 overflow-y-auto">
+            <ShoppingListContent planId={planId} />
+          </div>
         </SheetContent>
       </Sheet>
     );
@@ -111,11 +109,13 @@ export function ShoppingListModal({ planId, open, onClose }: ShoppingListModalPr
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
+      <DialogContent className="max-w-md flex flex-col max-h-[85vh]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <ShoppingListContent planId={planId} />
+        <div className="flex-1 overflow-y-auto">
+          <ShoppingListContent planId={planId} />
+        </div>
       </DialogContent>
     </Dialog>
   );
