@@ -21,6 +21,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { StarRating } from "@/components/StarRating";
 import {
   recipesApi,
@@ -38,6 +39,7 @@ import { de } from "date-fns/locale";
 function RatingForm({ recipeId }: { recipeId: string }) {
   const [score, setScore] = useState(0);
   const [comment, setComment] = useState("");
+  const [cookedOn, setCookedOn] = useState(() => new Date().toISOString().split('T')[0]);
   const qc = useQueryClient();
 
   const { mutate, isPending } = useMutation({
@@ -48,13 +50,19 @@ function RatingForm({ recipeId }: { recipeId: string }) {
       toast.success("Bewertung gespeichert");
       setScore(0);
       setComment("");
+      setCookedOn(new Date().toISOString().split('T')[0]);
     },
     onError: (e) => toast.error(e.message),
   });
 
   function submit() {
     if (score === 0) return;
-    mutate({ recipe_id: recipeId, score, comment: comment.trim() || undefined });
+    mutate({
+      recipe_id: recipeId,
+      score,
+      comment: comment.trim() || undefined,
+      cooked_on: cookedOn || undefined,
+    });
   }
 
   return (
@@ -62,6 +70,15 @@ function RatingForm({ recipeId }: { recipeId: string }) {
       <div className="flex flex-col gap-1.5">
         <Label>Deine Bewertung</Label>
         <StarRating value={score} onChange={setScore} size="lg" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="cookedOn">Gekocht am</Label>
+        <Input
+          id="cookedOn"
+          type="date"
+          value={cookedOn}
+          onChange={(e) => setCookedOn(e.target.value)}
+        />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="comment">Kommentar (optional)</Label>
