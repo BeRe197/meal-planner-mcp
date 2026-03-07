@@ -3,33 +3,50 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models.meal_plan_entry import DayOfWeekEnum, MealTypeEnum
+from app.models.meal_plan_entry import DayOfWeekEnum, EntryStatusEnum, MealTypeEnum
 from app.schemas.recipe import RecipeResponse
 
 
 class MealPlanEntryCreate(BaseModel):
     recipe_id: uuid.UUID
-    day_of_week: DayOfWeekEnum
-    meal_type: MealTypeEnum
+    day_of_week: DayOfWeekEnum | None = None
+    meal_type: MealTypeEnum | None = None
     planned_servings: int | None = None
+    queue_order: int | None = None
 
 
 class MealPlanEntrySimple(BaseModel):
     id: uuid.UUID
     recipe_id: uuid.UUID
     recipe_name: str
-    day_of_week: DayOfWeekEnum
-    meal_type: MealTypeEnum
+    day_of_week: DayOfWeekEnum | None
+    meal_type: MealTypeEnum | None
     planned_servings: int | None
+    queue_order: int
+    status: EntryStatusEnum
+    cooked_at: datetime | None
 
 
 class MealPlanEntryResponse(BaseModel):
     id: uuid.UUID
     recipe_id: uuid.UUID
-    day_of_week: DayOfWeekEnum
-    meal_type: MealTypeEnum
+    day_of_week: DayOfWeekEnum | None
+    meal_type: MealTypeEnum | None
     planned_servings: int | None
+    queue_order: int
+    status: EntryStatusEnum
+    is_next: bool = False
+    cooked_at: datetime | None
     recipe: RecipeResponse
+
+
+class ReorderRequest(BaseModel):
+    entry_ids: list[uuid.UUID]
+
+
+class EntryStatusUpdate(BaseModel):
+    status: EntryStatusEnum
+    cooked_at: datetime | None = None
 
 
 class MealPlanCreate(BaseModel):
@@ -44,7 +61,6 @@ class MealPlanUpdate(BaseModel):
     servings: int | None = None
     notes: str | None = None
     generated_by: str | None = None
-    entries: list[MealPlanEntryCreate] | None = None
 
 
 class MealPlanListResponse(BaseModel):

@@ -15,6 +15,7 @@ export type DayOfWeek =
     | "samstag"
     | "sonntag";
 export type MealType = "frühstück" | "mittagessen" | "abendessen";
+export type EntryStatus = "planned" | "cooked" | "skipped";
 
 // ─── Response Types ───────────────────────────────────────────────────────────
 
@@ -57,17 +58,24 @@ export interface MealPlanEntrySimple {
     id: string;
     recipe_id: string;
     recipe_name: string;
-    day_of_week: DayOfWeek;
-    meal_type: MealType;
+    day_of_week?: DayOfWeek;
+    meal_type?: MealType;
     planned_servings?: number;
+    queue_order: number;
+    status: EntryStatus;
+    cooked_at?: string;
 }
 
 export interface MealPlanEntryFull {
     id: string;
     recipe_id: string;
-    day_of_week: DayOfWeek;
-    meal_type: MealType;
+    day_of_week?: DayOfWeek;
+    meal_type?: MealType;
     planned_servings?: number;
+    queue_order: number;
+    status: EntryStatus;
+    is_next: boolean;
+    cooked_at?: string;
     recipe: Recipe;
 }
 
@@ -156,9 +164,10 @@ export interface RecipeUpdate {
 
 export interface MealPlanEntryCreate {
     recipe_id: string;
-    day_of_week: DayOfWeek;
-    meal_type: MealType;
+    day_of_week?: DayOfWeek;
+    meal_type?: MealType;
     planned_servings?: number;
+    queue_order?: number;
 }
 
 export interface MealPlanCreate {
@@ -173,7 +182,15 @@ export interface MealPlanUpdate {
     servings?: number;
     notes?: string;
     generated_by?: string;
-    entries?: MealPlanEntryCreate[];
+}
+
+export interface EntryStatusUpdate {
+    status: EntryStatus;
+    cooked_at?: string;
+}
+
+export interface ReorderRequest {
+    entry_ids: string[];
 }
 
 export interface RatingCreate {
@@ -303,6 +320,27 @@ export const mealPlansApi = {
 
     delete: (id: string): Promise<void> =>
         request<void>(`/meal-plans/${id}`, { method: "DELETE" }),
+
+    addEntry: (planId: string, data: MealPlanEntryCreate): Promise<MealPlanEntryFull> =>
+        request<MealPlanEntryFull>(`/meal-plans/${planId}/entries`, {
+            method: "POST",
+            body: JSON.stringify(data),
+        }),
+
+    removeEntry: (planId: string, entryId: string): Promise<void> =>
+        request<void>(`/meal-plans/${planId}/entries/${entryId}`, { method: "DELETE" }),
+
+    reorder: (planId: string, data: ReorderRequest): Promise<MealPlan> =>
+        request<MealPlan>(`/meal-plans/${planId}/reorder`, {
+            method: "PUT",
+            body: JSON.stringify(data),
+        }),
+
+    updateEntryStatus: (entryId: string, data: EntryStatusUpdate): Promise<MealPlanEntryFull> =>
+        request<MealPlanEntryFull>(`/meal-plans/entries/${entryId}/status`, {
+            method: "PATCH",
+            body: JSON.stringify(data),
+        }),
 
     getShoppingList: (id: string): Promise<ShoppingList> =>
         request<ShoppingList>(`/meal-plans/${id}/shopping-list`),

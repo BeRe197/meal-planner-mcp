@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from app.database import AsyncSessionLocal
 from app.models.ingredient import Ingredient
 from app.models.meal_plan import MealPlan
-from app.models.meal_plan_entry import DayOfWeekEnum, MealPlanEntry, MealTypeEnum
+from app.models.meal_plan_entry import MealPlanEntry, MealTypeEnum
 from app.models.rating import Rating
 from app.models.recipe import DifficultyEnum, Recipe
 from app.models.recipe_ingredient import RecipeIngredient
@@ -261,7 +261,7 @@ async def get_meal_history(weeks: int = 8) -> list[dict[str, Any]]:
             select(MealPlanEntry, Recipe.name.label("recipe_name"))
             .join(Recipe, MealPlanEntry.recipe_id == Recipe.id)
             .where(MealPlanEntry.meal_plan_id.in_(plan_ids))
-            .order_by(MealPlanEntry.day_of_week, MealPlanEntry.meal_type)
+            .order_by(MealPlanEntry.queue_order)
         )
         entry_rows = entries_result.all()
 
@@ -289,11 +289,14 @@ async def get_meal_history(weeks: int = 8) -> list[dict[str, Any]]:
             rating = ratings_map.get(entry.id)
             entries_by_plan[entry.meal_plan_id].append(
                 {
-                    "day": entry.day_of_week.value,
-                    "meal_type": entry.meal_type.value,
+                    "order": entry.queue_order,
+                    "status": entry.status.value,
+                    "day": entry.day_of_week.value if entry.day_of_week else None,
+                    "meal_type": entry.meal_type.value if entry.meal_type else None,
                     "recipe_name": recipe_name,
                     "recipe_id": str(entry.recipe_id),
                     "planned_servings": entry.planned_servings,
+                    "cooked_at": str(entry.cooked_at) if entry.cooked_at else None,
                     "rating": rating,
                 }
             )
@@ -368,8 +371,8 @@ async def create_meal_plan(
     Args:
         week_start: Monday date in YYYY-MM-DD format. Must be a Monday.
         entries: List of entries, each with keys:
-            - day: day name in German (montag, dienstag, mittwoch, donnerstag, freitag, samstag, sonntag)
             - recipe_id: UUID string of the recipe
+            - order: 0-based position in the queue (optional, auto-assigned if omitted)
             - servings: number of servings (optional, defaults to plan servings)
             - meal_type: meal type in German (frühstück, mittagessen, abendessen) — defaults to abendessen
         notes: Optional notes for the meal plan.
@@ -403,14 +406,7 @@ async def create_meal_plan(
         db.add(plan)
         await db.flush()
 
-        for ec in entries:
-            try:
-                day_enum = DayOfWeekEnum(ec["day"].lower())
-            except (KeyError, ValueError):
-                await db.rollback()
-                valid = [d.value for d in DayOfWeekEnum]
-                return f"Error: Invalid day '{ec.get('day')}'. Valid values: {valid}"
-
+        for i, ec in enumerate(entries):
             try:
                 meal_type_raw = ec.get("meal_type", "abendessen").lower()
                 # Handle umlaut variant
@@ -438,9 +434,9 @@ async def create_meal_plan(
                 MealPlanEntry(
                     meal_plan_id=plan.id,
                     recipe_id=recipe_id,
-                    day_of_week=day_enum,
                     meal_type=meal_type_enum,
                     planned_servings=ec.get("servings"),
+                    queue_order=ec.get("order", i),
                 )
             )
 

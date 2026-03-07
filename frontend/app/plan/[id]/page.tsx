@@ -1,427 +1,727 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import { de } from "date-fns/locale";
 import {
-  ArrowLeft,
-  ShoppingCart,
-  Plus,
-  Trash2,
-  Loader2,
-  ChefHat,
+    DndContext,
+    closestCenter,
+    PointerSensor,
+    useSensor,
+    useSensors,
+    DragEndEvent,
+} from "@dnd-kit/core";
+import {
+    SortableContext,
+    useSortable,
+    verticalListSortingStrategy,
+    arrayMove,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+    ArrowLeft,
+    ShoppingCart,
+    Plus,
+    Trash2,
+    Loader2,
+    ChefHat,
+    GripVertical,
+    Check,
+    SkipForward,
+    Star,
+    RotateCcw,
 } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogFooter,
 } from "@/components/ui/dialog";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { ShoppingListModal } from "@/components/ShoppingListModal";
+import { StarRating } from "@/components/StarRating";
 import {
-  mealPlansApi,
-  recipesApi,
-  DAY_LABELS,
-  MEAL_LABELS,
-  DAYS_ORDER,
-  type DayOfWeek,
-  type MealType,
-  type MealPlanEntryCreate,
-  type Recipe,
+    mealPlansApi,
+    recipesApi,
+    ratingsApi,
+    type MealPlan,
+    type MealPlanEntryFull,
+    type EntryStatus,
+    type Recipe,
+    type RatingCreate,
 } from "@/lib/api";
 
 // ─── Add-Meal Dialog ──────────────────────────────────────────────────────────
 
 function AddMealDialog({
-  open,
-  planId,
-  prefillDay,
-  prefillMeal,
-  onClose,
+    open,
+    planId,
+    onClose,
 }: {
-  open: boolean;
-  planId: string;
-  prefillDay?: DayOfWeek;
-  prefillMeal?: MealType;
-  onClose: () => void;
+    open: boolean;
+    planId: string;
+    onClose: () => void;
 }) {
-  const [day, setDay] = useState<DayOfWeek>(prefillDay ?? "montag");
-  const [meal, setMeal] = useState<MealType>(prefillMeal ?? "mittagessen");
-  const [recipeId, setRecipeId] = useState<string>("");
+    const [recipeId, setRecipeId] = useState<string>("");
+    const qc = useQueryClient();
 
-  const qc = useQueryClient();
+    const { data: recipes, isLoading: loadingRecipes } = useQuery({
+        queryKey: ["recipes"],
+        queryFn: () => recipesApi.list(),
+        staleTime: 60_000,
+    });
 
-  const { data: recipes, isLoading: loadingRecipes } = useQuery({
-    queryKey: ["recipes"],
-    queryFn: () => recipesApi.list(),
-    staleTime: 60_000,
-  });
+    const { mutate: addEntry, isPending } = useMutation({
+        mutationFn: () =>
+            mealPlansApi.addEntry(planId, { recipe_id: recipeId }),
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ["meal-plan", planId] });
+            qc.invalidateQueries({ queryKey: ["meal-plan-current"] });
+            toast.success("Mahlzeit hinzugefügt");
+            onClose();
+            setRecipeId("");
+        },
+        onError: (e) => toast.error(e.message),
+    });
 
-  const { data: plan } = useQuery({
-    queryKey: ["meal-plan", planId],
-    queryFn: () => mealPlansApi.get(planId),
-  });
+    function submit() {
+        if (!recipeId) return;
+        addEntry();
+    }
 
-  // Filter out recipes already assigned to this slot
-  const usedRecipeIds = new Set(
-    (plan?.entries ?? [])
-      .filter((e) => e.day_of_week === day && e.meal_type === meal)
-      .map((e) => e.recipe_id)
-  );
-
-  const { mutate: addEntry, isPending } = useMutation({
-    mutationFn: (entry: MealPlanEntryCreate) =>
-      mealPlansApi.update(planId, {
-        entries: [...(plan?.entries ?? []).map((e) => ({
-          recipe_id: e.recipe_id,
-          day_of_week: e.day_of_week,
-          meal_type: e.meal_type,
-          planned_servings: e.planned_servings,
-        })), entry],
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["meal-plan", planId] });
-      qc.invalidateQueries({ queryKey: ["meal-plan-current"] });
-      qc.invalidateQueries({ queryKey: ["shopping-list", planId] });
-      toast.success("Mahlzeit hinzugefügt");
-      onClose();
-      setRecipeId("");
-    },
-    onError: (e) => toast.error(e.message),
-  });
-
-  function submit() {
-    if (!recipeId) return;
-    addEntry({ recipe_id: recipeId, day_of_week: day, meal_type: meal });
-  }
-
-  // Reset selections when prefill changes
-  useState(() => {
-    if (prefillDay) setDay(prefillDay);
-    if (prefillMeal) setMeal(prefillMeal);
-  });
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Mahlzeit hinzufügen</DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-col gap-4 py-2">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">Tag</label>
-            <Select value={day} onValueChange={(v) => setDay(v as DayOfWeek)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {DAYS_ORDER.map((d) => (
-                  <SelectItem key={d} value={d}>
-                    {DAY_LABELS[d]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">Mahlzeit</label>
-            <Select value={meal} onValueChange={(v) => setMeal(v as MealType)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(["frühstück", "mittagessen", "abendessen"] as MealType[]).map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {MEAL_LABELS[m]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">Rezept</label>
-            {loadingRecipes ? (
-              <div className="flex justify-center py-4">
-                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-              </div>
-            ) : (
-              <Select value={recipeId} onValueChange={setRecipeId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Rezept wählen…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(recipes ?? []).map((r: Recipe) => (
-                    <SelectItem
-                      key={r.id}
-                      value={r.id}
-                      disabled={usedRecipeIds.has(r.id)}
-                    >
-                      {r.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            Abbrechen
-          </Button>
-          <Button onClick={submit} disabled={isPending || !recipeId}>
-            {isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              "Hinzufügen"
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+    return (
+        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="max-w-sm">
+                <DialogHeader>
+                    <DialogTitle>Mahlzeit hinzufügen</DialogTitle>
+                </DialogHeader>
+                <div className="flex flex-col gap-4 py-2">
+                    <div className="flex flex-col gap-1.5">
+                        <label className="text-sm font-medium">Rezept</label>
+                        {loadingRecipes ? (
+                            <div className="flex justify-center py-4">
+                                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                            </div>
+                        ) : (
+                            <Select value={recipeId} onValueChange={setRecipeId}>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Rezept wählen…" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {(recipes ?? []).map((r: Recipe) => (
+                                        <SelectItem key={r.id} value={r.id}>
+                                            {r.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        )}
+                    </div>
+                </div>
+                <DialogFooter>
+                    <Button variant="ghost" onClick={onClose} disabled={isPending}>
+                        Abbrechen
+                    </Button>
+                    <Button onClick={submit} disabled={isPending || !recipeId}>
+                        {isPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                            "Hinzufügen"
+                        )}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
 }
 
-// ─── Meal Slot ────────────────────────────────────────────────────────────────
+// ─── Rating Dialog ────────────────────────────────────────────────────────────
 
-function MealSlot({
-  planId,
-  day,
-  meal,
-  entry,
-  onAdd,
-  onRemove,
+function RatingDialog({
+    open,
+    entry,
+    onClose,
 }: {
-  planId: string;
-  day: DayOfWeek;
-  meal: MealType;
-  entry?: { id: string; recipe_id: string; recipe: { name: string } };
-  onAdd: (day: DayOfWeek, meal: MealType) => void;
-  onRemove: (entryId: string) => void;
+    open: boolean;
+    entry: MealPlanEntryFull | null;
+    onClose: () => void;
 }) {
-  return (
-    <div className="flex items-center gap-2 min-h-[2.5rem]">
-      <span className="text-xs text-muted-foreground w-20 shrink-0">
-        {MEAL_LABELS[meal]}
-      </span>
-      {entry ? (
-        <div className="flex-1 flex items-center gap-1 min-w-0">
-          <Link
-            href={`/recipes/${entry.recipe_id}`}
-            className="flex-1 text-sm font-medium hover:underline truncate"
-          >
-            {entry.recipe.name}
-          </Link>
-          <Link href={`/recipes/${entry.recipe_id}/cook`}>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 shrink-0 text-muted-foreground hover:text-primary"
-              title="Kochmodus"
+    const [score, setScore] = useState(5);
+    const [comment, setComment] = useState("");
+    const qc = useQueryClient();
+
+    const { mutate: createRating, isPending } = useMutation({
+        mutationFn: (data: RatingCreate) => ratingsApi.create(data),
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ["ratings-summary"] });
+            qc.invalidateQueries({ queryKey: ["ratings", entry?.recipe_id] });
+            toast.success("Bewertung gespeichert");
+            onClose();
+            setScore(5);
+            setComment("");
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    function submit() {
+        if (!entry) return;
+        createRating({
+            recipe_id: entry.recipe_id,
+            meal_plan_entry_id: entry.id,
+            score,
+            comment: comment.trim() || undefined,
+        });
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="max-w-sm">
+                <DialogHeader>
+                    <DialogTitle>
+                        {entry?.recipe.name} bewerten
+                    </DialogTitle>
+                </DialogHeader>
+                <div className="flex flex-col gap-4 py-2">
+                    <div className="flex justify-center">
+                        <StarRating value={score} onChange={setScore} size="lg" />
+                    </div>
+                    <Textarea
+                        placeholder="Kommentar (optional)…"
+                        value={comment}
+                        onChange={(e) => setComment(e.target.value)}
+                        rows={3}
+                    />
+                </div>
+                <DialogFooter>
+                    <Button variant="ghost" onClick={onClose} disabled={isPending}>
+                        Überspringen
+                    </Button>
+                    <Button onClick={submit} disabled={isPending}>
+                        {isPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                            "Bewerten"
+                        )}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+// ─── Next Meal Card ───────────────────────────────────────────────────────────
+
+function NextMealCard({
+    entry,
+    planId,
+    onCooked,
+}: {
+    entry: MealPlanEntryFull;
+    planId: string;
+    onCooked: (entry: MealPlanEntryFull) => void;
+}) {
+    const qc = useQueryClient();
+
+    const { mutate: markCooked, isPending: pendingCooked } = useMutation({
+        mutationFn: () =>
+            mealPlansApi.updateEntryStatus(entry.id, { status: "cooked" }),
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ["meal-plan", planId] });
+            qc.invalidateQueries({ queryKey: ["meal-plan-current"] });
+            onCooked(entry);
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    const { mutate: markSkipped, isPending: pendingSkipped } = useMutation({
+        mutationFn: () =>
+            mealPlansApi.updateEntryStatus(entry.id, { status: "skipped" }),
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ["meal-plan", planId] });
+            qc.invalidateQueries({ queryKey: ["meal-plan-current"] });
+            toast.success("Übersprungen");
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    const isPending = pendingCooked || pendingSkipped;
+
+    return (
+        <Card className="border-primary/40 bg-primary/5">
+            <CardContent className="p-4 flex flex-col gap-3">
+                <p className="text-xs font-semibold text-primary uppercase tracking-wide">
+                    Als nächstes
+                </p>
+                <div className="flex items-center justify-between gap-3">
+                    <Link
+                        href={`/recipes/${entry.recipe_id}`}
+                        className="font-semibold text-base hover:underline truncate"
+                    >
+                        {entry.recipe.name}
+                    </Link>
+                    <Link href={`/recipes/${entry.recipe_id}/cook`}>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="shrink-0 text-muted-foreground hover:text-primary"
+                            title="Kochmodus"
+                        >
+                            <ChefHat className="h-4 w-4" />
+                        </Button>
+                    </Link>
+                </div>
+                <div className="flex gap-2">
+                    <Button
+                        size="sm"
+                        className="gap-1.5 flex-1"
+                        onClick={() => markCooked()}
+                        disabled={isPending}
+                    >
+                        {pendingCooked ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                            <Check className="h-3.5 w-3.5" />
+                        )}
+                        Gekocht
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => markSkipped()}
+                        disabled={isPending}
+                    >
+                        {pendingSkipped ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                            <SkipForward className="h-3.5 w-3.5" />
+                        )}
+                        Überspringen
+                    </Button>
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
+// ─── Sortable Queue Card ──────────────────────────────────────────────────────
+
+function SortableQueueCard({
+    entry,
+    planId,
+    onRemove,
+    onStatusChange,
+}: {
+    entry: MealPlanEntryFull;
+    planId: string;
+    onRemove: (id: string) => void;
+    onStatusChange: (entry: MealPlanEntryFull, status: EntryStatus) => void;
+}) {
+    const {
+        attributes,
+        listeners,
+        setNodeRef,
+        transform,
+        transition,
+        isDragging,
+    } = useSortable({ id: entry.id });
+
+    const style = {
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.5 : 1,
+    };
+
+    const isCooked = entry.status === "cooked";
+    const isSkipped = entry.status === "skipped";
+
+    return (
+        <div ref={setNodeRef} style={style}>
+            <Card
+                className={
+                    isCooked
+                        ? "opacity-60"
+                        : isSkipped
+                        ? "opacity-50 border-dashed"
+                        : ""
+                }
             >
-              <ChefHat className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-            onClick={() => onRemove(entry.id)}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
+                <CardContent className="p-3 flex items-center gap-2">
+                    <button
+                        {...attributes}
+                        {...listeners}
+                        className="shrink-0 text-muted-foreground/50 hover:text-muted-foreground cursor-grab active:cursor-grabbing touch-none"
+                    >
+                        <GripVertical className="h-4 w-4" />
+                    </button>
+                    <div className="flex-1 min-w-0">
+                        <Link
+                            href={`/recipes/${entry.recipe_id}`}
+                            className={`text-sm font-medium hover:underline truncate block ${
+                                isCooked ? "line-through text-muted-foreground" : ""
+                            }`}
+                        >
+                            {entry.recipe.name}
+                        </Link>
+                        {isCooked && (
+                            <p className="text-xs text-muted-foreground">
+                                Gekocht
+                                {entry.recipe.avg_rating && (
+                                    <span className="ml-1">
+                                        · ★ {entry.recipe.avg_rating.toFixed(1)}
+                                    </span>
+                                )}
+                            </p>
+                        )}
+                        {isSkipped && (
+                            <p className="text-xs text-muted-foreground">Übersprungen</p>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                        {(isCooked || isSkipped) && (
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-muted-foreground hover:text-primary"
+                                title="Zurücksetzen"
+                                onClick={() => onStatusChange(entry, "planned")}
+                            >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                            </Button>
+                        )}
+                        {!isCooked && (
+                            <Link href={`/recipes/${entry.recipe_id}/cook`}>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 text-muted-foreground hover:text-primary"
+                                    title="Kochmodus"
+                                >
+                                    <ChefHat className="h-3.5 w-3.5" />
+                                </Button>
+                            </Link>
+                        )}
+                        {isCooked && (
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-muted-foreground hover:text-yellow-500"
+                                title="Bewerten"
+                                onClick={() => onStatusChange(entry, "cooked")}
+                            >
+                                <Star className="h-3.5 w-3.5" />
+                            </Button>
+                        )}
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                            onClick={() => onRemove(entry.id)}
+                        >
+                            <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                    </div>
+                </CardContent>
+            </Card>
         </div>
-      ) : (
-        <button
-          onClick={() => onAdd(day, meal)}
-          className="flex-1 flex items-center gap-1 text-sm text-muted-foreground hover:text-primary transition-colors group"
-        >
-          <Plus className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
-          <span className="italic">— leer —</span>
-        </button>
-      )}
-    </div>
-  );
+    );
+}
+
+// ─── Progress Bar ─────────────────────────────────────────────────────────────
+
+function WeekProgress({ entries }: { entries: MealPlanEntryFull[] }) {
+    const total = entries.length;
+    const cooked = entries.filter((e) => e.status === "cooked").length;
+    const pct = total > 0 ? Math.round((cooked / total) * 100) : 0;
+
+    return (
+        <div className="flex flex-col gap-1.5">
+            <div className="flex justify-between text-xs text-muted-foreground">
+                <span>{cooked} von {total} gekocht</span>
+                <span>{pct}%</span>
+            </div>
+            <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{ width: `${pct}%` }}
+                />
+            </div>
+        </div>
+    );
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-const MEAL_ORDER: MealType[] = ["frühstück", "mittagessen", "abendessen"];
-
 export default function PlanDetailPage({
-  params,
+    params,
 }: {
-  params: Promise<{ id: string }>;
+    params: Promise<{ id: string }>;
 }) {
-  const { id: planId } = use(params);
-  const router = useRouter();
-  const qc = useQueryClient();
+    const { id: planId } = use(params);
+    const router = useRouter();
+    const qc = useQueryClient();
 
-  const [showShopping, setShowShopping] = useState(false);
-  const [addDialog, setAddDialog] = useState<{
-    open: boolean;
-    day?: DayOfWeek;
-    meal?: MealType;
-  }>({ open: false });
+    const [showShopping, setShowShopping] = useState(false);
+    const [showAdd, setShowAdd] = useState(false);
+    const [ratingEntry, setRatingEntry] = useState<MealPlanEntryFull | null>(null);
 
-  const { data: plan, isLoading } = useQuery({
-    queryKey: ["meal-plan", planId],
-    queryFn: () => mealPlansApi.get(planId),
-  });
+    const { data: plan, isLoading } = useQuery({
+        queryKey: ["meal-plan", planId],
+        queryFn: () => mealPlansApi.get(planId),
+    });
 
-  const { mutate: removeEntry } = useMutation({
-    mutationFn: async (entryId: string) => {
-      const remaining = (plan?.entries ?? [])
-        .filter((e) => e.id !== entryId)
-        .map((e) => ({
-          recipe_id: e.recipe_id,
-          day_of_week: e.day_of_week,
-          meal_type: e.meal_type,
-          planned_servings: e.planned_servings,
-        }));
-      return mealPlansApi.update(planId, { entries: remaining });
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["meal-plan", planId] });
-      qc.invalidateQueries({ queryKey: ["meal-plan-current"] });
-      qc.invalidateQueries({ queryKey: ["shopping-list", planId] });
-      toast.success("Mahlzeit entfernt");
-    },
-    onError: (e) => toast.error(e.message),
-  });
-
-  function openAdd(day?: DayOfWeek, meal?: MealType) {
-    setAddDialog({ open: true, day, meal });
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex justify-center py-16">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
+    const sensors = useSensors(
+        useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
     );
-  }
 
-  if (!plan) {
+    const { mutate: removeEntry } = useMutation({
+        mutationFn: (entryId: string) => mealPlansApi.removeEntry(planId, entryId),
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ["meal-plan", planId] });
+            qc.invalidateQueries({ queryKey: ["meal-plan-current"] });
+            toast.success("Mahlzeit entfernt");
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    const { mutate: reorder } = useMutation({
+        mutationFn: (entryIds: string[]) =>
+            mealPlansApi.reorder(planId, { entry_ids: entryIds }),
+        onError: (e) => {
+            toast.error(e.message);
+            qc.invalidateQueries({ queryKey: ["meal-plan", planId] });
+        },
+    });
+
+    const { mutate: changeStatus } = useMutation({
+        mutationFn: ({ entryId, status }: { entryId: string; status: EntryStatus }) =>
+            mealPlansApi.updateEntryStatus(entryId, { status }),
+        onSuccess: (_data, { status }) => {
+            qc.invalidateQueries({ queryKey: ["meal-plan", planId] });
+            qc.invalidateQueries({ queryKey: ["meal-plan-current"] });
+            if (status === "planned") toast.success("Zurückgesetzt");
+            if (status === "skipped") toast.success("Übersprungen");
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    function handleDragEnd(event: DragEndEvent) {
+        const { active, over } = event;
+        if (!over || active.id === over.id || !plan) return;
+
+        const oldIndex = plan.entries.findIndex((e) => e.id === active.id);
+        const newIndex = plan.entries.findIndex((e) => e.id === over.id);
+        if (oldIndex === -1 || newIndex === -1) return;
+
+        const reordered = arrayMove(plan.entries, oldIndex, newIndex);
+
+        // Optimistic update
+        qc.setQueryData<MealPlan>(["meal-plan", planId], (old) =>
+            old ? { ...old, entries: reordered } : old
+        );
+
+        reorder(reordered.map((e) => e.id));
+    }
+
+    function handleCookedAction(entry: MealPlanEntryFull) {
+        setRatingEntry(entry);
+    }
+
+    function handleStatusChange(entry: MealPlanEntryFull, status: EntryStatus) {
+        if (status === "cooked") {
+            // Open rating dialog instead of just marking cooked
+            setRatingEntry(entry);
+        } else {
+            changeStatus({ entryId: entry.id, status });
+        }
+    }
+
+    if (isLoading) {
+        return (
+            <div className="flex justify-center py-16">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+        );
+    }
+
+    if (!plan) {
+        return (
+            <div className="max-w-2xl mx-auto px-4 py-6">
+                <p className="text-muted-foreground">Plan nicht gefunden.</p>
+                <Button variant="link" onClick={() => router.back()}>
+                    Zurück
+                </Button>
+            </div>
+        );
+    }
+
+    const weekStart = parseISO(plan.week_start);
+    const weekLabel = format(weekStart, "'KW' w – d. MMMM yyyy", { locale: de });
+
+    const nextEntry = plan.entries.find((e) => e.is_next);
+    const queueEntries = plan.entries.filter((e) => e.status !== "cooked");
+    const cookedEntries = plan.entries.filter((e) => e.status === "cooked");
+
     return (
-      <div className="max-w-2xl mx-auto px-4 py-6">
-        <p className="text-muted-foreground">Plan nicht gefunden.</p>
-        <Button variant="link" onClick={() => router.back()}>
-          Zurück
-        </Button>
-      </div>
-    );
-  }
-
-  const weekStart = parseISO(plan.week_start);
-  const weekLabel = format(weekStart, "'KW' w – d. MMMM yyyy", { locale: de });
-
-  return (
-    <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => router.back()}
-          className="-ml-2"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-xl font-bold truncate">{weekLabel}</h1>
-          <p className="text-xs text-muted-foreground">
-            {plan.servings} Portionen
-            {plan.notes ? ` · ${plan.notes}` : ""}
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          className="gap-1.5 shrink-0"
-          onClick={() => setShowShopping(true)}
-        >
-          <ShoppingCart className="h-4 w-4" />
-          <span className="hidden sm:inline">Einkaufsliste</span>
-        </Button>
-      </div>
-
-      {/* Day cards */}
-      <div className="flex flex-col gap-4">
-        {DAYS_ORDER.map((day) => {
-          const dayEntries = plan.entries.filter((e) => e.day_of_week === day);
-
-          return (
-            <Card key={day}>
-              <CardContent className="p-4 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-semibold text-sm">{DAY_LABELS[day]}</h2>
-                  <Button
+        <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-6">
+            {/* Header */}
+            <div className="flex items-center gap-3">
+                <Button
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7 text-muted-foreground hover:text-primary"
-                    onClick={() => openAdd(day)}
-                  >
-                    <Plus className="h-4 w-4" />
-                  </Button>
+                    onClick={() => router.back()}
+                    className="-ml-2"
+                >
+                    <ArrowLeft className="h-5 w-5" />
+                </Button>
+                <div className="flex-1 min-w-0">
+                    <h1 className="text-xl font-bold truncate">{weekLabel}</h1>
+                    <p className="text-xs text-muted-foreground">
+                        {plan.servings} Portionen
+                        {plan.notes ? ` · ${plan.notes}` : ""}
+                    </p>
                 </div>
-                <div className="flex flex-col gap-1 divide-y divide-border">
-                  {MEAL_ORDER.map((meal) => {
-                    const entry = dayEntries.find((e) => e.meal_type === meal);
-                    return (
-                      <div key={meal} className="pt-1 first:pt-0">
-                        <MealSlot
-                          planId={planId}
-                          day={day}
-                          meal={meal}
-                          entry={entry}
-                          onAdd={openAdd}
-                          onRemove={(id) => removeEntry(id)}
-                        />
-                      </div>
-                    );
-                  })}
+                <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 shrink-0"
+                    onClick={() => setShowShopping(true)}
+                >
+                    <ShoppingCart className="h-4 w-4" />
+                    <span className="hidden sm:inline">Einkaufsliste</span>
+                </Button>
+            </div>
+
+            {/* Progress */}
+            {plan.entries.length > 0 && <WeekProgress entries={plan.entries} />}
+
+            {/* Next meal */}
+            {nextEntry && (
+                <NextMealCard
+                    entry={nextEntry}
+                    planId={planId}
+                    onCooked={handleCookedAction}
+                />
+            )}
+
+            {/* Queue */}
+            <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                    <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
+                        Warteschlange
+                    </h2>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="gap-1.5 h-7 text-muted-foreground hover:text-primary"
+                        onClick={() => setShowAdd(true)}
+                    >
+                        <Plus className="h-3.5 w-3.5" />
+                        Hinzufügen
+                    </Button>
                 </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
 
-      {/* FAB add */}
-      <div className="fixed bottom-[calc(var(--bottom-nav-h)+1rem)] right-4 sm:hidden">
-        <Button size="icon" className="h-14 w-14 rounded-full shadow-lg" onClick={() => openAdd()}>
-          <Plus className="h-6 w-6" />
-        </Button>
-      </div>
+                {queueEntries.length === 0 ? (
+                    <div className="flex flex-col items-center gap-3 py-8 text-center text-muted-foreground">
+                        <p className="text-sm">Keine Mahlzeiten geplant.</p>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-1.5"
+                            onClick={() => setShowAdd(true)}
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                            Mahlzeit hinzufügen
+                        </Button>
+                    </div>
+                ) : (
+                    <DndContext
+                        sensors={sensors}
+                        collisionDetection={closestCenter}
+                        onDragEnd={handleDragEnd}
+                    >
+                        <SortableContext
+                            items={queueEntries.map((e) => e.id)}
+                            strategy={verticalListSortingStrategy}
+                        >
+                            <div className="flex flex-col gap-2">
+                                {queueEntries.map((entry) => (
+                                    <SortableQueueCard
+                                        key={entry.id}
+                                        entry={entry}
+                                        planId={planId}
+                                        onRemove={(id) => removeEntry(id)}
+                                        onStatusChange={handleStatusChange}
+                                    />
+                                ))}
+                            </div>
+                        </SortableContext>
+                    </DndContext>
+                )}
+            </div>
 
-      <AddMealDialog
-        open={addDialog.open}
-        planId={planId}
-        prefillDay={addDialog.day}
-        prefillMeal={addDialog.meal}
-        onClose={() => setAddDialog({ open: false })}
-      />
+            {/* Cooked section */}
+            {cookedEntries.length > 0 && (
+                <div className="flex flex-col gap-3">
+                    <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
+                        Gekocht ({cookedEntries.length})
+                    </h2>
+                    <div className="flex flex-col gap-2">
+                        {cookedEntries.map((entry) => (
+                            <SortableQueueCard
+                                key={entry.id}
+                                entry={entry}
+                                planId={planId}
+                                onRemove={(id) => removeEntry(id)}
+                                onStatusChange={handleStatusChange}
+                            />
+                        ))}
+                    </div>
+                </div>
+            )}
 
-      <ShoppingListModal
-        planId={planId}
-        open={showShopping}
-        onClose={() => setShowShopping(false)}
-      />
-    </div>
-  );
+            {/* FAB add */}
+            <div className="fixed bottom-[calc(var(--bottom-nav-h)+1rem)] right-4 sm:hidden">
+                <Button
+                    size="icon"
+                    className="h-14 w-14 rounded-full shadow-lg"
+                    onClick={() => setShowAdd(true)}
+                >
+                    <Plus className="h-6 w-6" />
+                </Button>
+            </div>
+
+            <AddMealDialog
+                open={showAdd}
+                planId={planId}
+                onClose={() => setShowAdd(false)}
+            />
+
+            <RatingDialog
+                open={ratingEntry !== null}
+                entry={ratingEntry}
+                onClose={() => setRatingEntry(null)}
+            />
+
+            <ShoppingListModal
+                planId={planId}
+                open={showShopping}
+                onClose={() => setShowShopping(false)}
+            />
+        </div>
+    );
 }

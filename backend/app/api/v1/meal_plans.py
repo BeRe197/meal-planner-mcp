@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -13,15 +13,18 @@ from app.api.v1.recipes import (
 )
 from app.database import get_db
 from app.models.meal_plan import MealPlan
-from app.models.meal_plan_entry import MealPlanEntry
+from app.models.meal_plan_entry import EntryStatusEnum, MealPlanEntry
 from app.models.recipe import Recipe
 from app.schemas.meal_plan import (
+    EntryStatusUpdate,
     MealPlanCreate,
+    MealPlanEntryCreate,
     MealPlanEntryResponse,
     MealPlanEntrySimple,
     MealPlanListResponse,
     MealPlanResponse,
     MealPlanUpdate,
+    ReorderRequest,
 )
 from app.schemas.shopping_list import ShoppingListItem, ShoppingListResponse
 
@@ -35,7 +38,7 @@ async def _load_entries_simple(
         select(MealPlanEntry, Recipe.name.label("recipe_name"))
         .join(Recipe, MealPlanEntry.recipe_id == Recipe.id)
         .where(MealPlanEntry.meal_plan_id == meal_plan_id)
-        .order_by(MealPlanEntry.day_of_week, MealPlanEntry.meal_type)
+        .order_by(MealPlanEntry.queue_order)
     )
     return [
         MealPlanEntrySimple(
@@ -45,6 +48,9 @@ async def _load_entries_simple(
             day_of_week=entry.day_of_week,
             meal_type=entry.meal_type,
             planned_servings=entry.planned_servings,
+            queue_order=entry.queue_order,
+            status=entry.status,
+            cooked_at=entry.cooked_at,
         )
         for entry, recipe_name in result.all()
     ]
@@ -57,9 +63,16 @@ async def _load_entries_full(
         select(MealPlanEntry, Recipe)
         .join(Recipe, MealPlanEntry.recipe_id == Recipe.id)
         .where(MealPlanEntry.meal_plan_id == meal_plan_id)
-        .order_by(MealPlanEntry.day_of_week, MealPlanEntry.meal_type)
+        .order_by(MealPlanEntry.queue_order)
     )
     rows = result.all()
+
+    # Compute is_next: first planned entry by queue_order
+    first_planned_id: uuid.UUID | None = None
+    for entry, _ in rows:
+        if entry.status == EntryStatusEnum.planned:
+            first_planned_id = entry.id
+            break
 
     recipe_ids = [recipe.id for _, recipe in rows]
     ingredients_map = await _get_ingredients_for_recipes(db, recipe_ids)
@@ -72,6 +85,10 @@ async def _load_entries_full(
             day_of_week=entry.day_of_week,
             meal_type=entry.meal_type,
             planned_servings=entry.planned_servings,
+            queue_order=entry.queue_order,
+            status=entry.status,
+            is_next=entry.id == first_planned_id,
+            cooked_at=entry.cooked_at,
             recipe=_build_recipe_response(
                 recipe, ingredients_map[recipe.id], *ratings_map[recipe.id]
             ),
@@ -80,25 +97,18 @@ async def _load_entries_full(
     ]
 
 
-async def _replace_entries(
-    db: AsyncSession, meal_plan_id: uuid.UUID, entry_creates: list[Any]
-) -> None:
-    existing = await db.execute(
-        select(MealPlanEntry).where(MealPlanEntry.meal_plan_id == meal_plan_id)
+def _build_plan_response(
+    plan: MealPlan, entries: list[MealPlanEntryResponse]
+) -> MealPlanResponse:
+    return MealPlanResponse(
+        id=plan.id,
+        week_start=plan.week_start,
+        servings=plan.servings,
+        notes=plan.notes,
+        generated_by=plan.generated_by,
+        created_at=plan.created_at,
+        entries=entries,
     )
-    for entry in existing.scalars().all():
-        await db.delete(entry)
-    await db.flush()
-    for ec in entry_creates:
-        db.add(
-            MealPlanEntry(
-                meal_plan_id=meal_plan_id,
-                recipe_id=ec.recipe_id,
-                day_of_week=ec.day_of_week,
-                meal_type=ec.meal_type,
-                planned_servings=ec.planned_servings,
-            )
-        )
 
 
 @router.get("/", response_model=list[MealPlanListResponse])
@@ -149,14 +159,66 @@ async def get_current_meal_plan(
         raise HTTPException(status_code=404, detail="No meal plan found")
 
     entries = await _load_entries_full(db, plan.id)
-    return MealPlanResponse(
-        id=plan.id,
-        week_start=plan.week_start,
-        servings=plan.servings,
-        notes=plan.notes,
-        generated_by=plan.generated_by,
-        created_at=plan.created_at,
-        entries=entries,
+    return _build_plan_response(plan, entries)
+
+
+# NOTE: /entries/{entry_id} must be registered before /{meal_plan_id}
+@router.patch("/entries/{entry_id}/status", response_model=MealPlanEntryResponse)
+async def update_entry_status(
+    entry_id: uuid.UUID,
+    body: EntryStatusUpdate,
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    result = await db.execute(
+        select(MealPlanEntry).where(MealPlanEntry.id == entry_id)
+    )
+    entry = result.scalar_one_or_none()
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Entry not found")
+
+    entry.status = body.status
+    if body.status == EntryStatusEnum.cooked:
+        entry.cooked_at = body.cooked_at or datetime.now(tz=timezone.utc)
+    elif body.status == EntryStatusEnum.planned:
+        entry.cooked_at = None
+
+    await db.commit()
+    await db.refresh(entry)
+
+    # Load the associated recipe for the response
+    recipe_result = await db.execute(
+        select(Recipe).where(Recipe.id == entry.recipe_id)
+    )
+    recipe = recipe_result.scalar_one()
+    ingredients_map = await _get_ingredients_for_recipes(db, [recipe.id])
+    ratings_map = await _get_ratings_for_recipes(db, [recipe.id])
+
+    # Check is_next in context of the plan
+    plan_entries_result = await db.execute(
+        select(MealPlanEntry)
+        .where(MealPlanEntry.meal_plan_id == entry.meal_plan_id)
+        .order_by(MealPlanEntry.queue_order)
+    )
+    plan_entries = plan_entries_result.scalars().all()
+    first_planned_id: uuid.UUID | None = None
+    for pe in plan_entries:
+        if pe.status == EntryStatusEnum.planned:
+            first_planned_id = pe.id
+            break
+
+    return MealPlanEntryResponse(
+        id=entry.id,
+        recipe_id=entry.recipe_id,
+        day_of_week=entry.day_of_week,
+        meal_type=entry.meal_type,
+        planned_servings=entry.planned_servings,
+        queue_order=entry.queue_order,
+        status=entry.status,
+        is_next=entry.id == first_planned_id,
+        cooked_at=entry.cooked_at,
+        recipe=_build_recipe_response(
+            recipe, ingredients_map[recipe.id], *ratings_map[recipe.id]
+        ),
     )
 
 
@@ -171,15 +233,7 @@ async def get_meal_plan(
         raise HTTPException(status_code=404, detail="Meal plan not found")
 
     entries = await _load_entries_full(db, plan.id)
-    return MealPlanResponse(
-        id=plan.id,
-        week_start=plan.week_start,
-        servings=plan.servings,
-        notes=plan.notes,
-        generated_by=plan.generated_by,
-        created_at=plan.created_at,
-        entries=entries,
-    )
+    return _build_plan_response(plan, entries)
 
 
 @router.post("/", response_model=MealPlanResponse, status_code=201)
@@ -205,7 +259,8 @@ async def create_meal_plan(
     db.add(plan)
     await db.flush()
 
-    for ec in body.entries:
+    for i, ec in enumerate(body.entries):
+        order = ec.queue_order if ec.queue_order is not None else i
         db.add(
             MealPlanEntry(
                 meal_plan_id=plan.id,
@@ -213,6 +268,7 @@ async def create_meal_plan(
                 day_of_week=ec.day_of_week,
                 meal_type=ec.meal_type,
                 planned_servings=ec.planned_servings,
+                queue_order=order,
             )
         )
 
@@ -220,15 +276,7 @@ async def create_meal_plan(
     await db.refresh(plan)
 
     entries = await _load_entries_full(db, plan.id)
-    return MealPlanResponse(
-        id=plan.id,
-        week_start=plan.week_start,
-        servings=plan.servings,
-        notes=plan.notes,
-        generated_by=plan.generated_by,
-        created_at=plan.created_at,
-        entries=entries,
-    )
+    return _build_plan_response(plan, entries)
 
 
 @router.put("/{meal_plan_id}", response_model=MealPlanResponse)
@@ -242,28 +290,133 @@ async def update_meal_plan(
     if plan is None:
         raise HTTPException(status_code=404, detail="Meal plan not found")
 
-    data = body.model_dump(exclude_unset=True)
-    new_entries = data.pop("entries", None)
-
-    for field, value in data.items():
+    for field, value in body.model_dump(exclude_unset=True).items():
         setattr(plan, field, value)
-
-    if new_entries is not None:
-        await _replace_entries(db, meal_plan_id, body.entries or [])
 
     await db.commit()
     await db.refresh(plan)
 
     entries = await _load_entries_full(db, plan.id)
-    return MealPlanResponse(
-        id=plan.id,
-        week_start=plan.week_start,
-        servings=plan.servings,
-        notes=plan.notes,
-        generated_by=plan.generated_by,
-        created_at=plan.created_at,
-        entries=entries,
+    return _build_plan_response(plan, entries)
+
+
+@router.post("/{meal_plan_id}/entries", response_model=MealPlanEntryResponse, status_code=201)
+async def add_entry(
+    meal_plan_id: uuid.UUID,
+    body: MealPlanEntryCreate,
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    result = await db.execute(select(MealPlan).where(MealPlan.id == meal_plan_id))
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Meal plan not found")
+
+    # Determine queue_order: use provided or append at end
+    if body.queue_order is not None:
+        order = body.queue_order
+    else:
+        count_result = await db.execute(
+            select(MealPlanEntry).where(MealPlanEntry.meal_plan_id == meal_plan_id)
+        )
+        order = len(count_result.scalars().all())
+
+    entry = MealPlanEntry(
+        meal_plan_id=meal_plan_id,
+        recipe_id=body.recipe_id,
+        day_of_week=body.day_of_week,
+        meal_type=body.meal_type,
+        planned_servings=body.planned_servings,
+        queue_order=order,
     )
+    db.add(entry)
+    await db.commit()
+    await db.refresh(entry)
+
+    recipe_result = await db.execute(select(Recipe).where(Recipe.id == entry.recipe_id))
+    recipe = recipe_result.scalar_one()
+    ingredients_map = await _get_ingredients_for_recipes(db, [recipe.id])
+    ratings_map = await _get_ratings_for_recipes(db, [recipe.id])
+
+    # is_next check
+    plan_entries_result = await db.execute(
+        select(MealPlanEntry)
+        .where(MealPlanEntry.meal_plan_id == meal_plan_id)
+        .order_by(MealPlanEntry.queue_order)
+    )
+    plan_entries = plan_entries_result.scalars().all()
+    first_planned_id: uuid.UUID | None = None
+    for pe in plan_entries:
+        if pe.status == EntryStatusEnum.planned:
+            first_planned_id = pe.id
+            break
+
+    return MealPlanEntryResponse(
+        id=entry.id,
+        recipe_id=entry.recipe_id,
+        day_of_week=entry.day_of_week,
+        meal_type=entry.meal_type,
+        planned_servings=entry.planned_servings,
+        queue_order=entry.queue_order,
+        status=entry.status,
+        is_next=entry.id == first_planned_id,
+        cooked_at=entry.cooked_at,
+        recipe=_build_recipe_response(
+            recipe, ingredients_map[recipe.id], *ratings_map[recipe.id]
+        ),
+    )
+
+
+@router.delete("/{meal_plan_id}/entries/{entry_id}", status_code=204)
+async def remove_entry(
+    meal_plan_id: uuid.UUID,
+    entry_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    result = await db.execute(
+        select(MealPlanEntry).where(
+            MealPlanEntry.id == entry_id,
+            MealPlanEntry.meal_plan_id == meal_plan_id,
+        )
+    )
+    entry = result.scalar_one_or_none()
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Entry not found")
+
+    await db.delete(entry)
+    await db.commit()
+
+
+@router.put("/{meal_plan_id}/reorder", response_model=MealPlanResponse)
+async def reorder_entries(
+    meal_plan_id: uuid.UUID,
+    body: ReorderRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    result = await db.execute(select(MealPlan).where(MealPlan.id == meal_plan_id))
+    plan = result.scalar_one_or_none()
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Meal plan not found")
+
+    # Load all entries for this plan
+    entries_result = await db.execute(
+        select(MealPlanEntry).where(MealPlanEntry.meal_plan_id == meal_plan_id)
+    )
+    entries_by_id = {e.id: e for e in entries_result.scalars().all()}
+
+    # Validate all provided IDs belong to this plan
+    for eid in body.entry_ids:
+        if eid not in entries_by_id:
+            raise HTTPException(
+                status_code=400, detail=f"Entry {eid} not found in this plan"
+            )
+
+    # Update queue_order for the provided entries
+    for new_order, eid in enumerate(body.entry_ids):
+        entries_by_id[eid].queue_order = new_order
+
+    await db.commit()
+
+    entries = await _load_entries_full(db, plan.id)
+    return _build_plan_response(plan, entries)
 
 
 @router.delete("/{meal_plan_id}", status_code=204)
