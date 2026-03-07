@@ -172,7 +172,10 @@ async def get_recipe_details(recipe_id: str) -> dict[str, Any]:
     Args:
         recipe_id: UUID of the recipe.
     """
-    rid = uuid.UUID(recipe_id)
+    try:
+        rid = uuid.UUID(recipe_id.strip())
+    except ValueError:
+        return {"error": f"Invalid recipe_id format: {recipe_id!r}. Must be a UUID string like '123e4567-e89b-12d3-a456-426614174000'."}
     async with AsyncSessionLocal() as db:
         result = await db.execute(
             select(Recipe).where(Recipe.id == rid, Recipe.is_active.is_(True))
@@ -290,7 +293,7 @@ async def get_meal_history(weeks: int = 8) -> list[dict[str, Any]]:
             entries_by_plan[entry.meal_plan_id].append(
                 {
                     "order": entry.queue_order,
-                    "status": entry.status.value,
+                    "status": entry.status,
                     "day": entry.day_of_week.value if entry.day_of_week else None,
                     "meal_type": entry.meal_type.value if entry.meal_type else None,
                     "recipe_name": recipe_name,
