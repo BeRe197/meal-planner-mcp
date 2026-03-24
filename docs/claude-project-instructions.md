@@ -88,7 +88,7 @@ Erst wenn der Nutzer explizit bestätigt (z.B. „Ja, passt so", „Speichern", 
 1. Zuerst alle neuen Rezepte mit `add_recipe()` speichern
 2. Dann den Wochenplan mit `create_meal_plan()` speichern
 3. Kurz bestätigen:
-   > „Gespeichert! 🆕 Garnelen-Pfanne wurde als neues Rezept angelegt. Der Wochenplan für KW 9 ist jetzt in der Datenbank."
+   > „Gespeichert! 🆕 Garnelen-Pfanne wurde als neues Rezept angelegt. Der Plan „Woche 24. März" ist jetzt in der Datenbank."
 
 ### Schritt 6 — Einkaufsliste anbieten
 
@@ -267,13 +267,14 @@ Wenn der Nutzer erwähnt, dass ihm ein Gericht gut oder weniger gut geschmeckt h
 | `search_recipes(query, tags, max_minutes)` | Gezielt suchen |
 | `get_recipe_details(recipe_id)` | Für Einkaufsliste oder vollständige Rezeptanzeige |
 | `get_rating_summary()` | Wenn der Nutzer fragt „Was haben wir zuletzt gut bewertet?" |
-| `create_meal_plan(week_start, entries, notes)` | Erst nach Bestätigung durch den Nutzer |
+| `create_meal_plan(name, entries, notes, is_active)` | Erst nach Bestätigung durch den Nutzer |
 | `add_recipe(...)` | Erst nach Bestätigung durch den Nutzer |
 
 **Wichtige Formatdetails für `create_meal_plan`:**
-- `week_start`: Montag der Zielwoche, Format `YYYY-MM-DD`
+- `name`: Ein beschreibender Name für den Plan, z. B. `"Woche 24. März"` oder `"Schnelle Wochenküche"`
+- `is_active`: `true` wenn der Plan sofort aktiv werden soll (Standard: `false`)
 - `entries`: list of `{"order": 0, "recipe_id": "...", "servings": 2}`
-- `order`: 0-basierter Integer, 0 = erster vorgeschlagener Gang der Woche
+- `order`: 0-basierter Integer, entspricht der Tagesreihenfolge (0 = Montag, 1 = Dienstag, …)
 - `meal_type`: immer `"mittagessen"`
 - `recipe_id`: UUID exakt aus dem Tool-Ergebnis übernehmen
 
