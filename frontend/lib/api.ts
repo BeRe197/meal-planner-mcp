@@ -81,7 +81,9 @@ export interface MealPlanEntryFull {
 
 export interface MealPlanList {
     id: string;
-    week_start: string;
+    week_start?: string;
+    name?: string;
+    is_active: boolean;
     servings: number;
     notes?: string;
     generated_by?: string;
@@ -91,7 +93,9 @@ export interface MealPlanList {
 
 export interface MealPlan {
     id: string;
-    week_start: string;
+    week_start?: string;
+    name?: string;
+    is_active: boolean;
     servings: number;
     notes?: string;
     generated_by?: string;
@@ -171,7 +175,8 @@ export interface MealPlanEntryCreate {
 }
 
 export interface MealPlanCreate {
-    week_start: string;
+    name?: string;
+    is_active?: boolean;
     servings?: number;
     notes?: string;
     generated_by?: string;
@@ -179,6 +184,8 @@ export interface MealPlanCreate {
 }
 
 export interface MealPlanUpdate {
+    name?: string;
+    is_active?: boolean;
     servings?: number;
     notes?: string;
     generated_by?: string;

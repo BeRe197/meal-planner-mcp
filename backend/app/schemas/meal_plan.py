@@ -50,7 +50,8 @@ class EntryStatusUpdate(BaseModel):
 
 
 class MealPlanCreate(BaseModel):
-    week_start: date
+    name: str | None = None
+    is_active: bool = False
     servings: int = 2
     notes: str | None = None
     generated_by: str | None = None
@@ -58,6 +59,8 @@ class MealPlanCreate(BaseModel):
 
 
 class MealPlanUpdate(BaseModel):
+    name: str | None = None
+    is_active: bool | None = None
     servings: int | None = None
     notes: str | None = None
     generated_by: str | None = None
@@ -67,7 +70,9 @@ class MealPlanListResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    week_start: date
+    week_start: date | None
+    name: str | None
+    is_active: bool
     servings: int
     notes: str | None
     generated_by: str | None
@@ -79,7 +84,9 @@ class MealPlanResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    week_start: date
+    week_start: date | None
+    name: str | None
+    is_active: bool
     servings: int
     notes: str | None
     generated_by: str | None

@@ -1,5 +1,3 @@
-from datetime import date
-
 from httpx import AsyncClient
 
 
@@ -40,21 +38,62 @@ async def test_post_rating_creates_rating(client: AsyncClient) -> None:
     assert data["recipe_id"] == recipe_id
 
 
-async def test_get_shopping_list_returns_items(client: AsyncClient) -> None:
-    week_start = date(2099, 1, 6)  # far-future Monday to avoid conflicts
+async def test_create_meal_plan_without_week_start(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v1/meal-plans",
+        json={"name": "Test Plan", "entries": []},
+    )
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["name"] == "Test Plan"
+    assert data["is_active"] is False
+    assert data["week_start"] is None
+    assert "id" in data
+
+
+async def test_create_meal_plan_active(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v1/meal-plans",
+        json={"name": "Active Plan", "is_active": True},
+    )
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["is_active"] is True
+
+
+async def test_toggle_meal_plan_active(client: AsyncClient) -> None:
     create_resp = await client.post(
         "/api/v1/meal-plans",
-        json={"week_start": week_start.isoformat(), "entries": []},
+        json={"name": "Toggle Plan"},
     )
-    if create_resp.status_code == 201:
-        plan_id = create_resp.json()["id"]
-    else:
-        # Plan already exists — grab any plan from the list
-        list_resp = await client.get("/api/v1/meal-plans")
-        assert list_resp.status_code == 200
-        plans = list_resp.json()
-        assert plans, "No meal plans in database for shopping-list test"
-        plan_id = plans[0]["id"]
+    assert create_resp.status_code == 201
+    plan_id = create_resp.json()["id"]
+    assert create_resp.json()["is_active"] is False
+
+    update_resp = await client.put(
+        f"/api/v1/meal-plans/{plan_id}",
+        json={"is_active": True},
+    )
+    assert update_resp.status_code == 200
+    assert update_resp.json()["is_active"] is True
+
+
+async def test_multiple_plans_can_be_active(client: AsyncClient) -> None:
+    resp1 = await client.post("/api/v1/meal-plans", json={"name": "Plan A", "is_active": True})
+    resp2 = await client.post("/api/v1/meal-plans", json={"name": "Plan B", "is_active": True})
+    assert resp1.status_code == 201
+    assert resp2.status_code == 201
+    assert resp1.json()["is_active"] is True
+    assert resp2.json()["is_active"] is True
+
+
+async def test_get_shopping_list_returns_items(client: AsyncClient) -> None:
+    create_resp = await client.post(
+        "/api/v1/meal-plans",
+        json={"name": "Shopping List Plan", "entries": []},
+    )
+    assert create_resp.status_code == 201
+    plan_id = create_resp.json()["id"]
 
     resp = await client.get(f"/api/v1/meal-plans/{plan_id}/shopping-list")
     assert resp.status_code == 200

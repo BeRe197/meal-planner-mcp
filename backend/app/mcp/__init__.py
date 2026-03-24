@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastmcp import FastMCP
@@ -45,7 +45,7 @@ async def _fetch_all_recipes() -> list[dict[str, Any]]:
             .where(Rating.cooked_on.isnot(None))
             .group_by(Rating.recipe_id)
         )
-        last_cooked_map: dict[uuid.UUID, date | None] = {
+        last_cooked_map: dict[uuid.UUID, str | None] = {
             r: d for r, d in cooked_result.all()
         }
 
@@ -245,12 +245,12 @@ async def get_meal_history(weeks: int = 8) -> list[dict[str, Any]]:
     Args:
         weeks: Number of past weeks to return (default 8).
     """
-    cutoff = date.today() - timedelta(weeks=weeks)
+    cutoff = datetime.now(tz=timezone.utc) - timedelta(weeks=weeks)
     async with AsyncSessionLocal() as db:
         plans_result = await db.execute(
             select(MealPlan)
-            .where(MealPlan.week_start >= cutoff)
-            .order_by(MealPlan.week_start.desc())
+            .where(MealPlan.created_at >= cutoff)
+            .order_by(MealPlan.created_at.desc())
         )
         plans = plans_result.scalars().all()
 
@@ -307,7 +307,10 @@ async def get_meal_history(weeks: int = 8) -> list[dict[str, Any]]:
         return [
             {
                 "id": str(plan.id),
-                "week_start": str(plan.week_start),
+                "name": plan.name,
+                "is_active": plan.is_active,
+                "created_at": plan.created_at.isoformat() if plan.created_at else None,
+                "week_start": str(plan.week_start) if plan.week_start else None,
                 "servings": plan.servings,
                 "notes": plan.notes,
                 "generated_by": plan.generated_by,
@@ -365,46 +368,33 @@ async def get_rating_summary() -> list[dict[str, Any]]:
 
 @mcp.tool()
 async def create_meal_plan(
-    week_start: str,
+    name: str,
     entries: list[dict[str, Any]],
     notes: str = "",
+    is_active: bool = False,
 ) -> str:
-    """Create a new weekly meal plan.
+    """Create a new meal plan.
 
     Args:
-        week_start: Monday date in YYYY-MM-DD format. Must be a Monday.
+        name: A descriptive name for the plan (e.g. "Woche März", "Schnelle Gerichte").
         entries: List of entries, each with keys:
             - recipe_id: UUID string of the recipe
             - order: 0-based position in the queue (optional, auto-assigned if omitted)
             - servings: number of servings (optional, defaults to plan servings)
             - meal_type: meal type in German (frühstück, mittagessen, abendessen) — defaults to abendessen
         notes: Optional notes for the meal plan.
+        is_active: Whether the plan is immediately active (default false).
 
     Returns:
         Confirmation message with the new meal plan ID, or an error message.
     """
-    try:
-        ws = date.fromisoformat(week_start)
-    except ValueError:
-        return f"Error: Invalid date '{week_start}'. Use YYYY-MM-DD format."
-
-    if ws.weekday() != 0:
-        # Snap to Monday
-        ws = ws - timedelta(days=ws.weekday())
-
     async with AsyncSessionLocal() as db:
-        # Check uniqueness
-        existing = await db.execute(
-            select(MealPlan).where(MealPlan.week_start == ws)
-        )
-        if existing.scalar_one_or_none() is not None:
-            return f"Error: A meal plan for week starting {ws} already exists."
-
         plan = MealPlan(
-            week_start=ws,
+            name=name or None,
             servings=2,
             notes=notes or None,
             generated_by="Claude",
+            is_active=is_active,
         )
         db.add(plan)
         await db.flush()
@@ -444,7 +434,7 @@ async def create_meal_plan(
             )
 
         await db.commit()
-        return f"Meal plan created successfully. ID: {plan.id}, week: {ws}"
+        return f"Meal plan '{name}' created successfully. ID: {plan.id}"
 
 
 @mcp.tool()

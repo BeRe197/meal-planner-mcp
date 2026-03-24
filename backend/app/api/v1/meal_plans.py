@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -103,6 +103,8 @@ def _build_plan_response(
     return MealPlanResponse(
         id=plan.id,
         week_start=plan.week_start,
+        name=plan.name,
+        is_active=plan.is_active,
         servings=plan.servings,
         notes=plan.notes,
         generated_by=plan.generated_by,
@@ -115,7 +117,7 @@ def _build_plan_response(
 async def list_meal_plans(
     db: AsyncSession = Depends(get_db),
 ) -> Any:
-    result = await db.execute(select(MealPlan).order_by(MealPlan.week_start.desc()))
+    result = await db.execute(select(MealPlan).order_by(MealPlan.created_at.desc()))
     plans = list(result.scalars().all())
 
     out = []
@@ -125,6 +127,8 @@ async def list_meal_plans(
             MealPlanListResponse(
                 id=plan.id,
                 week_start=plan.week_start,
+                name=plan.name,
+                is_active=plan.is_active,
                 servings=plan.servings,
                 notes=plan.notes,
                 generated_by=plan.generated_by,
@@ -140,18 +144,19 @@ async def list_meal_plans(
 async def get_current_meal_plan(
     db: AsyncSession = Depends(get_db),
 ) -> Any:
-    today = date.today()
-    monday = today - timedelta(days=today.weekday())
-
+    # Find most recently created active plan
     result = await db.execute(
-        select(MealPlan).where(MealPlan.week_start == monday)
+        select(MealPlan)
+        .where(MealPlan.is_active == True)  # noqa: E712
+        .order_by(MealPlan.created_at.desc())
+        .limit(1)
     )
     plan = result.scalar_one_or_none()
 
     if plan is None:
-        # Fall back to most recent plan
+        # Fall back to most recently created plan
         result = await db.execute(
-            select(MealPlan).order_by(MealPlan.week_start.desc()).limit(1)
+            select(MealPlan).order_by(MealPlan.created_at.desc()).limit(1)
         )
         plan = result.scalar_one_or_none()
 
@@ -241,17 +246,9 @@ async def create_meal_plan(
     body: MealPlanCreate,
     db: AsyncSession = Depends(get_db),
 ) -> Any:
-    # Check uniqueness of week_start
-    existing = await db.execute(
-        select(MealPlan).where(MealPlan.week_start == body.week_start)
-    )
-    if existing.scalar_one_or_none() is not None:
-        raise HTTPException(
-            status_code=409, detail="A meal plan for this week already exists"
-        )
-
     plan = MealPlan(
-        week_start=body.week_start,
+        name=body.name,
+        is_active=body.is_active,
         servings=body.servings,
         notes=body.notes,
         generated_by=body.generated_by,

@@ -33,8 +33,10 @@ import {
     SkipForward,
     Star,
     RotateCcw,
+    PartyPopper,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -569,8 +571,14 @@ export default function PlanDetailPage({
         );
     }
 
-    const weekStart = parseISO(plan.week_start);
-    const weekLabel = format(weekStart, "'KW' w – d. MMMM yyyy", { locale: de });
+    const planTitle = plan.name
+        ?? (plan.week_start
+            ? format(parseISO(plan.week_start), "'KW' w – d. MMMM yyyy", { locale: de })
+            : format(parseISO(plan.created_at), "d. MMMM yyyy", { locale: de }));
+
+    const isComplete =
+        plan.entries.length > 0 &&
+        plan.entries.every((e) => e.status === "cooked" || e.status === "skipped");
 
     const nextEntry = plan.entries.find((e) => e.is_next);
     const queueEntries = plan.entries.filter((e) => e.status !== "cooked");
@@ -589,7 +597,12 @@ export default function PlanDetailPage({
                     <ArrowLeft className="h-5 w-5" />
                 </Button>
                 <div className="flex-1 min-w-0">
-                    <h1 className="text-xl font-bold truncate">{weekLabel}</h1>
+                    <div className="flex items-center gap-2">
+                        <h1 className="text-xl font-bold truncate">{planTitle}</h1>
+                        {plan.is_active && (
+                            <Badge variant="default" className="text-xs shrink-0">Aktiv</Badge>
+                        )}
+                    </div>
                     <p className="text-xs text-muted-foreground">
                         {plan.servings} Portionen
                         {plan.notes ? ` · ${plan.notes}` : ""}
@@ -608,6 +621,22 @@ export default function PlanDetailPage({
 
             {/* Progress */}
             {plan.entries.length > 0 && <WeekProgress entries={plan.entries} />}
+
+            {/* Completion banner */}
+            {isComplete && (
+                <Card className="border-green-500/40 bg-green-500/5">
+                    <CardContent className="p-4 flex flex-col gap-3 items-center text-center">
+                        <PartyPopper className="h-8 w-8 text-green-600" />
+                        <div>
+                            <p className="font-semibold">Plan abgeschlossen!</p>
+                            <p className="text-sm text-muted-foreground">Alle Mahlzeiten wurden gekocht oder übersprungen.</p>
+                        </div>
+                        <Button size="sm" onClick={() => router.push("/plan")}>
+                            Neuen Plan erstellen
+                        </Button>
+                    </CardContent>
+                </Card>
+            )}
 
             {/* Next meal */}
             {nextEntry && (
