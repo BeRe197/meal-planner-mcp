@@ -35,6 +35,7 @@ class Recipe(Base):
     )
     tags: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
     source: Mapped[str | None] = mapped_column(String, nullable=True)
+    image_path: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

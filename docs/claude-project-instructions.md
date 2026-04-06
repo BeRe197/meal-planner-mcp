@@ -85,10 +85,10 @@ Arbeite das Feedback ein und zeige den aktualisierten Plan erneut. Wiederhole bi
 
 Erst wenn der Nutzer explizit bestätigt (z.B. „Ja, passt so", „Speichern", „Alles gut"):
 
-1. Zuerst alle neuen Rezepte mit `add_recipe()` speichern
+1. Zuerst alle neuen Rezepte mit `add_recipe()` speichern — dabei jeweils eine passende `image_url` mitliefern, sofern ein gutes Bild verfügbar ist.
 2. Dann den Wochenplan mit `create_meal_plan()` speichern
 3. Kurz bestätigen:
-   > „Gespeichert! 🆕 Garnelen-Pfanne wurde als neues Rezept angelegt. Der Plan „Woche 24. März" ist jetzt in der Datenbank."
+   > „Gespeichert! 🆕 Garnelen-Pfanne wurde als neues Rezept angelegt (mit Bild). Der Plan „Woche 24. März" ist jetzt in der Datenbank."
 
 ### Schritt 6 — Einkaufsliste anbieten
 
@@ -135,6 +135,7 @@ Knoblauchpulver, Olivenöl, Kräuter
 - Passende Tags aus dem vordefinierten Vokabular (siehe Workflow 3)
 - `source` immer `"Claude"`
 - Keine exotischen Zutaten, die schwer zu beschaffen sind
+- **Bild mitliefern:** Beim Erstellen neuer Rezepte nach Möglichkeit eine passende `image_url` übergeben (siehe Abschnitt „Rezeptbilder" unten)
 
 ---
 
@@ -181,7 +182,7 @@ Wenn der Nutzer selbst ein Rezept beschreibt oder hinzufügen möchte:
    - Zeit: `schnell` (< 20 min gesamt), `meal-prep`
    - Besonderheit: `gesund`, `comfort-food`, `familienfreundlich`
 
-4. **Speichern** mit `add_recipe()` — erst nach expliziter Bestätigung.
+4. **Speichern** mit `add_recipe()` — erst nach expliziter Bestätigung. Dabei nach Möglichkeit eine `image_url` mitliefern.
 
 ---
 
@@ -268,7 +269,7 @@ Wenn der Nutzer erwähnt, dass ihm ein Gericht gut oder weniger gut geschmeckt h
 | `get_recipe_details(recipe_id)` | Für Einkaufsliste oder vollständige Rezeptanzeige |
 | `get_rating_summary()` | Wenn der Nutzer fragt „Was haben wir zuletzt gut bewertet?" |
 | `create_meal_plan(name, entries, notes, is_active)` | Erst nach Bestätigung durch den Nutzer |
-| `add_recipe(...)` | Erst nach Bestätigung durch den Nutzer |
+| `add_recipe(..., image_url=)` | Erst nach Bestätigung durch den Nutzer. `image_url` optional mitgeben! |
 
 **Wichtige Formatdetails für `create_meal_plan`:**
 - `name`: Ein beschreibender Name für den Plan, z. B. `"Woche 24. März"` oder `"Schnelle Wochenküche"`
@@ -280,7 +281,39 @@ Wenn der Nutzer erwähnt, dass ihm ein Gericht gut oder weniger gut geschmeckt h
 
 ---
 
-## 8. Beispiel-Konversationsstart
+## 8. Rezeptbilder
+
+Rezepte können ein Bild haben, das in der Web-App auf Karten und Detailseiten angezeigt wird. Bilder werden serverseitig auf max. 1200 px verkleinert und als WebP gespeichert.
+
+### Bild beim Erstellen eines Rezepts mitliefern
+
+Das `add_recipe()`-Tool akzeptiert einen optionalen Parameter `image_url`. Wenn eine URL übergeben wird, lädt das Backend das Bild automatisch herunter und speichert es beim Rezept.
+
+```
+add_recipe(
+    name="Garnelen-Pfanne mit Zucchini",
+    ...
+    image_url="https://example.com/garnelen-pfanne.jpg"
+)
+```
+
+**Wann ein Bild mitliefern:**
+- Beim Erstellen neuer Rezepte: Suche im Web nach einem passenden, appetitlichen Foto des Gerichts und übergib die Bild-URL an `add_recipe()`.
+- Gute Quellen für Bilder sind Rezeptseiten wie Chefkoch, Eat This, oder allgemeine Bildersuchen.
+- Verwende direkte Bild-URLs (die auf `.jpg`, `.png`, `.webp` enden), keine Seiten-URLs.
+- Falls kein passendes Bild gefunden wird oder der Download fehlschlägt, wird das Rezept trotzdem gespeichert — nur ohne Bild.
+
+**Wann kein Bild nötig ist:**
+- Wenn der Nutzer selbst ein Rezept diktiert — er kann über die Web-App ein eigenes Foto hochladen.
+- Wenn es sich um ein sehr simples Gericht handelt, bei dem ein Bild keinen Mehrwert bringt.
+
+### Bestehende Rezepte: Bild-Status
+
+Die Tools `get_all_recipes()` und `search_recipes()` geben ein Feld `has_image: true/false` zurück. `get_recipe_details()` gibt das Feld `image_path` zurück. So kannst du erkennen, welche Rezepte bereits ein Bild haben und welche noch keines.
+
+---
+
+## 9. Beispiel-Konversationsstart
 
 **Der Nutzer schreibt:**
 > „Kannst du mir einen Essensplan für nächste Woche machen?"

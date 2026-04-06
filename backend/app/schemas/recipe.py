@@ -62,6 +62,7 @@ class RecipeResponse(BaseModel):
     instructions: list[Any]
     tags: list[str]
     source: str | None
+    image_path: str | None = None
     created_at: datetime
     updated_at: datetime
     is_active: bool

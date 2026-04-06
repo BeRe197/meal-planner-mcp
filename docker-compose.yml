@@ -25,6 +25,8 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL}
       SECRET_KEY: ${SECRET_KEY}
+    volumes:
+      - uploads_data:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -57,6 +59,7 @@ services:
       - ./nginx/nginx.conf.template:/etc/nginx/nginx.conf.template:ro
       - ./nginx/entrypoint.sh:/entrypoint.sh:ro
       - certs:/etc/nginx/certs
+      - uploads_data:/usr/share/nginx/uploads:ro
     entrypoint: /entrypoint.sh
     depends_on:
       - backend
@@ -72,3 +75,4 @@ networks:
 volumes:
   postgres_data:
   certs:
+  uploads_data:

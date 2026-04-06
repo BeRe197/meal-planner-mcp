@@ -35,6 +35,7 @@ import { StarRating } from "@/components/StarRating";
 import {
   recipesApi,
   ratingsApi,
+  recipeImageUrl,
   totalTime,
   formatTime,
   DIFFICULTY_LABELS,
@@ -312,6 +313,17 @@ export default function RecipeDetailPage({
           </Button>
         </div>
       </div>
+
+      {/* Hero image */}
+      {recipeImageUrl(recipe) && (
+        <div className="rounded-lg overflow-hidden">
+          <img
+            src={recipeImageUrl(recipe)}
+            alt={recipe.name}
+            className="w-full aspect-[16/9] object-cover"
+          />
+        </div>
+      )}
 
       {/* Meta badges */}
       <div className="flex flex-wrap gap-2">

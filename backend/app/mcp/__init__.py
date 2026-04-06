@@ -14,6 +14,9 @@ from app.models.meal_plan_entry import MealPlanEntry, MealTypeEnum
 from app.models.rating import Rating
 from app.models.recipe import DifficultyEnum, Recipe
 from app.models.recipe_ingredient import RecipeIngredient
+from app.services.images import download_and_save_image
+
+logger = __import__("logging").getLogger(__name__)
 
 mcp = FastMCP("Meal Planner")
 
@@ -63,6 +66,7 @@ async def _fetch_all_recipes() -> list[dict[str, Any]]:
                     "avg_rating": round(float(avg_rating), 2) if avg_rating else None,
                     "rating_count": int(rating_count),
                     "last_cooked": str(last_cooked_map.get(recipe.id, "")) or None,
+                    "has_image": recipe.image_path is not None,
                 }
             )
         return out
@@ -231,6 +235,7 @@ async def get_recipe_details(recipe_id: str) -> dict[str, Any]:
             "instructions": recipe.instructions or [],
             "tags": recipe.tags or [],
             "source": recipe.source,
+            "image_path": recipe.image_path,
             "ingredients": ingredients,
             "ratings": ratings,
             "avg_rating": round(avg_rating, 2) if avg_rating else None,
@@ -448,6 +453,7 @@ async def add_recipe(
     instructions: list[str],
     ingredients: list[dict[str, Any]],
     tags: list[str] | None = None,
+    image_url: str | None = None,
 ) -> str:
     """Create a new recipe. Missing ingredients are created automatically.
 
@@ -465,6 +471,7 @@ async def add_recipe(
             - unit: unit string like 'g', 'ml', 'EL' (optional)
             - notes: preparation notes (optional)
         tags: Optional list of tag strings.
+        image_url: Optional URL to download a recipe image from.
 
     Returns:
         Confirmation message with new recipe ID, or error message.
@@ -523,7 +530,19 @@ async def add_recipe(
             )
 
         await db.commit()
-        return f"Recipe '{name}' created successfully. ID: {recipe.id}"
+
+        # Download image if URL provided
+        image_note = ""
+        if image_url:
+            try:
+                image_path = await download_and_save_image(recipe.id, image_url)
+                recipe.image_path = image_path
+                await db.commit()
+            except Exception as e:
+                logger.warning("Image download failed for recipe %s: %s", recipe.id, e)
+                image_note = f" (Image download failed: {e})"
+
+        return f"Recipe '{name}' created successfully. ID: {recipe.id}{image_note}"
 
 
 @mcp.tool()
@@ -586,6 +605,7 @@ async def search_recipes(
                 "cook_time_minutes": r.cook_time_minutes,
                 "avg_rating": round(avg, 2) if (avg := ratings_map[r.id][0]) else None,
                 "rating_count": ratings_map[r.id][1],
+                "has_image": r.image_path is not None,
             }
             for r in recipes
         ]

@@ -5,7 +5,7 @@ import { useForm, useFieldArray, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
-import { GripVertical, Plus, Trash2, Loader2 } from "lucide-react";
+import { GripVertical, Plus, Trash2, Loader2, ImagePlus, Link2, X } from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -38,6 +38,7 @@ import { IngredientRow, type IngredientRowValue } from "@/components/IngredientR
 import {
   ingredientsApi,
   recipesApi,
+  recipeImageUrl,
   type Recipe,
   type RecipeCreate,
   type RecipeUpdate,
@@ -139,6 +140,13 @@ interface RecipeFormProps {
 export function RecipeForm({ recipe, onSuccess }: RecipeFormProps) {
   const formId = useId();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageMode, setImageMode] = useState<"file" | "url">("file");
+  const [imagePreview, setImagePreview] = useState<string | undefined>(
+    recipe ? recipeImageUrl(recipe) : undefined
+  );
+  const [removeImage, setRemoveImage] = useState(false);
 
   const { data: ingredients } = useQuery({
     queryKey: ["ingredients"],
@@ -270,9 +278,20 @@ export function RecipeForm({ recipe, onSuccess }: RecipeFormProps) {
         ingredients: resolvedIngredients,
       };
 
-      const result = recipe
+      let result = recipe
         ? await recipesApi.update(recipe.id, payload as RecipeUpdate)
         : await recipesApi.create(payload as RecipeCreate);
+
+      // Handle image upload/removal after recipe is saved
+      if (removeImage && !imageFile && !imageUrl.trim()) {
+        await recipesApi.deleteImage(result.id);
+        result = { ...result, image_path: null };
+      }
+      if (imageFile) {
+        result = await recipesApi.uploadImage(result.id, imageFile);
+      } else if (imageUrl.trim()) {
+        result = await recipesApi.uploadImageFromUrl(result.id, imageUrl.trim());
+      }
 
       onSuccess(result);
     } catch (e) {
@@ -347,6 +366,100 @@ export function RecipeForm({ recipe, onSuccess }: RecipeFormProps) {
             onChange={(t) => setValue("tags", t)}
             suggestions={["vegetarisch", "vegan", "glutenfrei", "schnell", "meal-prep", "suppe", "salat", "pasta", "fleisch", "fisch"]}
           />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label>Bild</Label>
+          {imagePreview ? (
+            <div className="relative w-full max-w-sm">
+              <img
+                src={imagePreview}
+                alt="Vorschau"
+                className="rounded-lg object-cover aspect-[3/2] w-full"
+              />
+              <Button
+                type="button"
+                variant="destructive"
+                size="icon"
+                className="absolute top-2 right-2 h-7 w-7"
+                onClick={() => {
+                  setImageFile(null);
+                  setImageUrl("");
+                  setImagePreview(undefined);
+                  setRemoveImage(true);
+                }}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {/* Tab toggle */}
+              <div className="flex gap-1 rounded-lg bg-muted p-1 self-start">
+                <button
+                  type="button"
+                  onClick={() => setImageMode("file")}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                    imageMode === "file"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  Datei
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImageMode("url")}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                    imageMode === "url"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  URL
+                </button>
+              </div>
+
+              {imageMode === "file" ? (
+                <label className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted-foreground/25 p-6 cursor-pointer hover:border-muted-foreground/50 transition-colors">
+                  <ImagePlus className="h-8 w-8 text-muted-foreground" />
+                  <span className="text-sm text-muted-foreground">Bild auswählen</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        setImageFile(file);
+                        setImageUrl("");
+                        setImagePreview(URL.createObjectURL(file));
+                        setRemoveImage(false);
+                      }
+                    }}
+                  />
+                </label>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    type="url"
+                    placeholder="https://example.com/bild.jpg"
+                    value={imageUrl}
+                    onChange={(e) => {
+                      setImageUrl(e.target.value);
+                      setImageFile(null);
+                      setRemoveImage(false);
+                    }}
+                    className="flex-1"
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </section>
 

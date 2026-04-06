@@ -83,6 +83,14 @@ http {
 
         client_max_body_size 10M;
 
+        # Uploaded recipe images — served directly from shared volume
+        location /uploads/ {
+            alias /usr/share/nginx/uploads/;
+            add_header Cache-Control "public, max-age=0, must-revalidate";
+            etag on;
+            access_log off;
+        }
+
         # MCP server — SSE-friendly, no buffering, long timeouts
         location /api/mcp {
             proxy_pass         http://backend/mcp;

@@ -1,7 +1,10 @@
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+import httpx
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +18,11 @@ from app.schemas.recipe import (
     RecipeIngredientResponse,
     RecipeResponse,
     RecipeUpdate,
+)
+from app.services.images import (
+    delete_image,
+    download_and_save_image,
+    save_uploaded_image,
 )
 
 router = APIRouter()
@@ -92,6 +100,7 @@ def _build_recipe_response(
         instructions=recipe.instructions,
         tags=recipe.tags,
         source=recipe.source,
+        image_path=recipe.image_path,
         created_at=recipe.created_at,
         updated_at=recipe.updated_at,
         is_active=recipe.is_active,
@@ -251,5 +260,90 @@ async def delete_recipe(
     if recipe is None:
         raise HTTPException(status_code=404, detail="Recipe not found")
 
+    if recipe.image_path:
+        delete_image(recipe.image_path)
     recipe.is_active = False
     await db.commit()
+
+
+class ImageFromUrlRequest(BaseModel):
+    url: str
+
+
+@router.post("/{recipe_id}/image", response_model=RecipeResponse)
+async def upload_recipe_image(
+    recipe_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    result = await db.execute(
+        select(Recipe).where(Recipe.id == recipe_id, Recipe.is_active.is_(True))
+    )
+    recipe = result.scalar_one_or_none()
+    if recipe is None:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+
+    if recipe.image_path:
+        delete_image(recipe.image_path)
+
+    recipe.image_path = await save_uploaded_image(recipe_id, file)
+    # Force updated_at even when image_path string is unchanged (same filename)
+    recipe.updated_at = datetime.now(UTC)
+    await db.commit()
+    await db.refresh(recipe)
+
+    ingredients_map = await _get_ingredients_for_recipes(db, [recipe_id])
+    ratings_map = await _get_ratings_for_recipes(db, [recipe_id])
+    return _build_recipe_response(
+        recipe, ingredients_map[recipe_id], *ratings_map[recipe_id]
+    )
+
+
+@router.post("/{recipe_id}/image-from-url", response_model=RecipeResponse)
+async def upload_recipe_image_from_url(
+    recipe_id: uuid.UUID,
+    body: ImageFromUrlRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    result = await db.execute(
+        select(Recipe).where(Recipe.id == recipe_id, Recipe.is_active.is_(True))
+    )
+    recipe = result.scalar_one_or_none()
+    if recipe is None:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+
+    if recipe.image_path:
+        delete_image(recipe.image_path)
+
+    try:
+        recipe.image_path = await download_and_save_image(recipe_id, body.url)
+    except (httpx.HTTPError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=f"Failed to download image: {e}")
+
+    recipe.updated_at = datetime.now(UTC)
+    await db.commit()
+    await db.refresh(recipe)
+
+    ingredients_map = await _get_ingredients_for_recipes(db, [recipe_id])
+    ratings_map = await _get_ratings_for_recipes(db, [recipe_id])
+    return _build_recipe_response(
+        recipe, ingredients_map[recipe_id], *ratings_map[recipe_id]
+    )
+
+
+@router.delete("/{recipe_id}/image", status_code=204)
+async def delete_recipe_image(
+    recipe_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    result = await db.execute(
+        select(Recipe).where(Recipe.id == recipe_id, Recipe.is_active.is_(True))
+    )
+    recipe = result.scalar_one_or_none()
+    if recipe is None:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+
+    if recipe.image_path:
+        delete_image(recipe.image_path)
+        recipe.image_path = None
+        await db.commit()

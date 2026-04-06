@@ -2,7 +2,7 @@
 
 import { use } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ export default function EditRecipePage({
 }) {
   const { id } = use(params);
   const router = useRouter();
+  const qc = useQueryClient();
 
   const { data: recipe, isLoading } = useQuery({
     queryKey: ["recipe", id],
@@ -23,6 +24,9 @@ export default function EditRecipePage({
   });
 
   function handleSuccess(updated: Recipe) {
+    // Replace cached recipe data so detail page shows the new image immediately
+    qc.setQueryData(["recipe", id], updated);
+    qc.invalidateQueries({ queryKey: ["recipes"] });
     toast.success("Rezept gespeichert");
     router.push(`/recipes/${updated.id}`);
   }

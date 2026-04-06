@@ -3,7 +3,7 @@ import { Clock, ChefHat } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StarRating } from "@/components/StarRating";
-import { type Recipe, totalTime, formatTime, DIFFICULTY_LABELS } from "@/lib/api";
+import { type Recipe, totalTime, formatTime, DIFFICULTY_LABELS, recipeImageUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 interface RecipeCardProps {
@@ -13,11 +13,20 @@ interface RecipeCardProps {
 
 export function RecipeCard({ recipe, className }: RecipeCardProps) {
   const time = totalTime(recipe);
+  const imageUrl = recipeImageUrl(recipe);
 
   return (
     <Link href={`/recipes/${recipe.id}`}>
-      <Card className={cn("h-full overflow-hidden hover:shadow-md transition-shadow", className)}>
-        <CardContent className="p-4 flex flex-col gap-2 h-full">
+      <Card className={cn("h-full overflow-hidden hover:shadow-md transition-shadow flex flex-col", className)}>
+        {imageUrl && (
+          <img
+            src={imageUrl}
+            alt={recipe.name}
+            loading="lazy"
+            className="w-full aspect-[3/2] object-cover"
+          />
+        )}
+        <CardContent className="p-4 flex flex-col gap-2 flex-1">
           <div className="flex items-start justify-between gap-2">
             <h3 className="font-semibold text-sm leading-snug line-clamp-2 flex-1">
               {recipe.name}

@@ -46,6 +46,7 @@ export interface Recipe {
     instructions: string[];
     tags: string[];
     source?: string;
+    image_path?: string | null;
     created_at: string;
     updated_at: string;
     is_active: boolean;
@@ -275,6 +276,29 @@ export const recipesApi = {
 
     delete: (id: string): Promise<void> =>
         request<void>(`/recipes/${id}`, { method: "DELETE" }),
+
+    uploadImage: async (id: string, file: File): Promise<Recipe> => {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch(`${API_BASE}/recipes/${id}/image`, {
+            method: "POST",
+            body: formData,
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+            throw new Error(err.detail ?? `HTTP ${res.status}`);
+        }
+        return res.json();
+    },
+
+    uploadImageFromUrl: (id: string, url: string): Promise<Recipe> =>
+        request<Recipe>(`/recipes/${id}/image-from-url`, {
+            method: "POST",
+            body: JSON.stringify({ url }),
+        }),
+
+    deleteImage: (id: string): Promise<void> =>
+        request<void>(`/recipes/${id}/image`, { method: "DELETE" }),
 };
 
 // ─── Ingredients ──────────────────────────────────────────────────────────────
@@ -432,4 +456,9 @@ export function formatTime(minutes: number): string {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
     return m > 0 ? `${h} Std ${m} Min` : `${h} Std`;
+}
+
+export function recipeImageUrl(recipe: Recipe): string | undefined {
+    if (!recipe.image_path) return undefined;
+    return `/uploads/${recipe.image_path}?v=${new Date(recipe.updated_at).getTime()}`;
 }
