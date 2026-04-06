@@ -119,6 +119,7 @@ export interface RatingSummaryItem {
     recipe_name: string;
     avg_score: number;
     rating_count: number;
+    image_path?: string | null;
 }
 
 export interface ShoppingListItem {
@@ -461,4 +462,9 @@ export function formatTime(minutes: number): string {
 export function recipeImageUrl(recipe: Recipe): string | undefined {
     if (!recipe.image_path) return undefined;
     return `/uploads/${recipe.image_path}?v=${new Date(recipe.updated_at).getTime()}`;
+}
+
+export function imagePathUrl(imagePath: string | null | undefined): string | undefined {
+    if (!imagePath) return undefined;
+    return `/uploads/${imagePath}`;
 }

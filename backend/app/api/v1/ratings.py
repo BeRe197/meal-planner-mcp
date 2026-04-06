@@ -96,10 +96,11 @@ async def get_ratings_summary(
             Recipe.name.label("recipe_name"),
             func.avg(Rating.score).label("avg_score"),
             func.count(Rating.id).label("rating_count"),
+            Recipe.image_path.label("image_path"),
         )
         .join(Recipe, Rating.recipe_id == Recipe.id)
         .where(Recipe.is_active.is_(True))
-        .group_by(Rating.recipe_id, Recipe.name)
+        .group_by(Rating.recipe_id, Recipe.name, Recipe.image_path)
         .order_by(func.avg(Rating.score).desc())
     )
     return [
@@ -108,6 +109,8 @@ async def get_ratings_summary(
             recipe_name=recipe_name,
             avg_score=float(avg_score),
             rating_count=int(rating_count),
+            image_path=image_path,
         )
-        for recipe_id, recipe_name, avg_score, rating_count in result.all()
+        for recipe_id, recipe_name, avg_score, rating_count, image_path
+        in result.all()
     ]

@@ -60,6 +60,7 @@ import {
     mealPlansApi,
     recipesApi,
     ratingsApi,
+    recipeImageUrl,
     type MealPlan,
     type MealPlanEntryFull,
     type EntryStatus,
@@ -262,8 +263,17 @@ function NextMealCard({
 
     const isPending = pendingCooked || pendingSkipped;
 
+    const imgUrl = recipeImageUrl(entry.recipe);
+
     return (
-        <Card className="border-primary/40 bg-primary/5">
+        <Card className="border-primary/40 bg-primary/5 overflow-hidden">
+            {imgUrl && (
+                <img
+                    src={imgUrl}
+                    alt={entry.recipe.name}
+                    className="w-full aspect-[3/1] object-cover"
+                />
+            )}
             <CardContent className="p-4 flex flex-col gap-3">
                 <p className="text-xs font-semibold text-primary uppercase tracking-wide">
                     Als nächstes
@@ -370,6 +380,13 @@ function SortableQueueCard({
                     >
                         <GripVertical className="h-4 w-4" />
                     </button>
+                    {recipeImageUrl(entry.recipe) && (
+                        <img
+                            src={recipeImageUrl(entry.recipe)}
+                            alt={entry.recipe.name}
+                            className="h-10 w-10 rounded object-cover shrink-0"
+                        />
+                    )}
                     <div className="flex-1 min-w-0">
                         <Link
                             href={`/recipes/${entry.recipe_id}`}

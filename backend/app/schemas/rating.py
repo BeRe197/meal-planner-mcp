@@ -35,3 +35,4 @@ class RatingSummaryItem(BaseModel):
     recipe_name: str
     avg_score: float
     rating_count: int
+    image_path: str | None = None

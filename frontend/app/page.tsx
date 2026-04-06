@@ -8,7 +8,7 @@ import { de } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StarRating } from "@/components/StarRating";
-import { mealPlansApi, ratingsApi } from "@/lib/api";
+import { mealPlansApi, ratingsApi, recipeImageUrl, imagePathUrl } from "@/lib/api";
 
 // ─── Current week helper ──────────────────────────────────────────────────────
 
@@ -57,9 +57,16 @@ function PlanWidget({ planId }: { planId: string }) {
                     <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
                         Als nächstes
                     </h2>
-                    <Card className="border-primary/40 bg-primary/5">
-                        <CardContent className="p-4 flex items-center gap-3">
-                            <div className="flex-1 min-w-0">
+                    <Card className="border-primary/40 bg-primary/5 overflow-hidden">
+                        <CardContent className="p-0 flex items-center gap-0">
+                            {recipeImageUrl(nextEntry.recipe) && (
+                                <img
+                                    src={recipeImageUrl(nextEntry.recipe)}
+                                    alt={nextEntry.recipe.name}
+                                    className="h-16 w-16 object-cover shrink-0"
+                                />
+                            )}
+                            <div className="flex-1 min-w-0 px-4 py-3">
                                 <Link
                                     href={`/recipes/${nextEntry.recipe_id}`}
                                     className="font-semibold text-sm hover:underline truncate block"
@@ -78,7 +85,7 @@ function PlanWidget({ planId }: { planId: string }) {
                                 </Button>
                             </Link>
                             <Link href={`/plan/${planId}`}>
-                                <Button variant="outline" size="sm">
+                                <Button variant="outline" size="sm" className="mr-4">
                                     Plan
                                 </Button>
                             </Link>
@@ -126,14 +133,28 @@ function TopRatedSection() {
             <div className="flex flex-col gap-2">
                 {top.map((item) => (
                     <Link key={item.recipe_id} href={`/recipes/${item.recipe_id}`}>
-                        <Card className="hover:shadow-sm transition-shadow">
-                            <CardContent className="p-3 flex items-center justify-between gap-3">
-                                <span className="font-medium text-sm truncate">{item.recipe_name}</span>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    <StarRating value={Math.round(item.avg_score)} size="sm" />
-                                    <span className="text-xs text-muted-foreground">
-                                        ({item.rating_count})
-                                    </span>
+                        <Card className="hover:shadow-sm transition-shadow overflow-hidden">
+                            <CardContent className="p-0 flex items-center gap-0">
+                                {imagePathUrl(item.image_path) ? (
+                                    <img
+                                        src={imagePathUrl(item.image_path)}
+                                        alt={item.recipe_name}
+                                        loading="lazy"
+                                        className="h-14 w-14 object-cover shrink-0"
+                                    />
+                                ) : (
+                                    <div className="h-14 w-14 bg-muted flex items-center justify-center shrink-0">
+                                        <ChefHat className="h-5 w-5 text-muted-foreground" />
+                                    </div>
+                                )}
+                                <div className="flex-1 min-w-0 px-3 py-2">
+                                    <span className="font-medium text-sm truncate block">{item.recipe_name}</span>
+                                    <div className="flex items-center gap-1.5">
+                                        <StarRating value={Math.round(item.avg_score)} size="sm" />
+                                        <span className="text-xs text-muted-foreground">
+                                            ({item.rating_count})
+                                        </span>
+                                    </div>
                                 </div>
                             </CardContent>
                         </Card>
