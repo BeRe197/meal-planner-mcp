@@ -22,6 +22,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY app/      ./app/
 COPY alembic/  ./alembic/
 COPY alembic.ini ./
+COPY scripts/  ./scripts/
 
 ###############################################################################
 # Stage 2: production — minimal runtime image, non-root user
