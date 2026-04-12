@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, time, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -6,7 +7,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models.rating import Rating
+from app.models.meal_plan import MealPlan
+from app.models.meal_plan_entry import EntryStatusEnum, MealPlanEntry
 from app.models.rating import Rating
 from app.models.recipe import Recipe
 from app.schemas.rating import RatingCreate, RatingResponse, RatingSummaryItem, RatingUpdate
@@ -34,6 +36,25 @@ async def create_rating(
         cooked_on=body.cooked_on,
     )
     db.add(rating)
+
+    if body.cooked_on is not None and body.meal_plan_entry_id is None:
+        entry_result = await db.execute(
+            select(MealPlanEntry)
+            .join(MealPlan, MealPlanEntry.meal_plan_id == MealPlan.id)
+            .where(
+                MealPlanEntry.recipe_id == body.recipe_id,
+                MealPlanEntry.status == EntryStatusEnum.planned,
+                MealPlan.is_active.is_(True),
+            )
+            .order_by(MealPlanEntry.queue_order.asc())
+            .limit(1)
+        )
+        entry = entry_result.scalar_one_or_none()
+        if entry is not None:
+            entry.status = EntryStatusEnum.cooked
+            entry.cooked_at = datetime.combine(body.cooked_on, time.min, tzinfo=timezone.utc)
+            rating.meal_plan_entry_id = entry.id
+
     await db.commit()
     await db.refresh(rating)
     return rating
