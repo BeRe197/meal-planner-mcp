@@ -1,3 +1,6 @@
+-include .env
+export
+
 .PHONY: up down logs seed migrate shell-backend shell-db build dev get-cert backup restore
 
 # Production stack
