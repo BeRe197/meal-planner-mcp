@@ -1,4 +1,4 @@
-.PHONY: up down logs seed migrate shell-backend shell-db build dev get-cert
+.PHONY: up down logs seed migrate shell-backend shell-db build dev get-cert backup restore
 
 # Production stack
 up:
@@ -32,6 +32,24 @@ shell-backend:
 # Open a psql shell inside the database container
 shell-db:
 	docker compose exec db psql -U $${POSTGRES_USER} -d $${POSTGRES_DB}
+
+# Dump the entire database to a timestamped gzip-compressed SQL file
+backup:
+	@TIMESTAMP=$$(date +%Y-%m-%d_%H%M%S) && \
+	PGPASSWORD=$${POSTGRES_PASSWORD} \
+	docker compose exec -T db \
+	  pg_dump -U $${POSTGRES_USER} -d $${POSTGRES_DB} | gzip > backup_$${TIMESTAMP}.sql.gz && \
+	echo "Backup saved to backup_$${TIMESTAMP}.sql.gz"
+
+# Restore the database from a backup file: make restore BACKUP_FILE=backup_....sql.gz
+restore:
+	@test -n "$(BACKUP_FILE)" || (echo "Usage: make restore BACKUP_FILE=<path>"; exit 1)
+	@echo "Restoring from $(BACKUP_FILE)..."
+	@gunzip -c $(BACKUP_FILE) | \
+	PGPASSWORD=$${POSTGRES_PASSWORD} \
+	docker compose exec -T db \
+	  psql -U $${POSTGRES_USER} -d $${POSTGRES_DB}
+	@echo "Restore complete."
 
 # Extract the self-signed TLS certificate for installing in client trust stores
 get-cert:
