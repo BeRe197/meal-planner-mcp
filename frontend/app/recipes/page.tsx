@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Plus, Search, Loader2, X, Star } from "lucide-react";
+import { BookOpen, Plus, Search, Loader2, X, Star, ChevronDown, ChevronUp } from "lucide-react";
 import { useState, useDeferredValue } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -191,10 +191,21 @@ export default function RecipesPage() {
               </button>
             ))}
             {availableTags.length > MAX_COLLAPSED_TAGS && (
-              <button onClick={() => setTagsExpanded((v) => !v)} className="focus:outline-none">
-                <Badge variant="outline" className="cursor-pointer text-xs">
-                  {tagsExpanded ? "Weniger" : `+${availableTags.length - MAX_COLLAPSED_TAGS}`}
-                </Badge>
+              <button
+                onClick={() => setTagsExpanded((v) => !v)}
+                className="flex items-center gap-0.5 px-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors focus:outline-none"
+              >
+                {tagsExpanded ? (
+                  <>
+                    <ChevronUp className="h-3 w-3" />
+                    Weniger
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-3 w-3" />
+                    {availableTags.length - MAX_COLLAPSED_TAGS} mehr
+                  </>
+                )}
               </button>
             )}
             {hasFilters && (
