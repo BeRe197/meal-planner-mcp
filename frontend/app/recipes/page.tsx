@@ -40,6 +40,9 @@ export default function RecipesPage() {
   const [activeTags, setActiveTags] = useState<string[]>([]);
   const [minRating, setMinRating] = useState<number | "">("");
   const [sortBy, setSortBy] = useState("created_at_desc");
+  const [tagsExpanded, setTagsExpanded] = useState(false);
+
+  const MAX_COLLAPSED_TAGS = 8;
 
   const deferredSearch = useDeferredValue(search);
 
@@ -173,7 +176,7 @@ export default function RecipesPage() {
         {/* Tag chips */}
         {availableTags.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
-            {availableTags.map((tag) => (
+            {(tagsExpanded ? availableTags : availableTags.slice(0, MAX_COLLAPSED_TAGS)).map((tag) => (
               <button
                 key={tag}
                 onClick={() => toggleTag(tag)}
@@ -187,6 +190,13 @@ export default function RecipesPage() {
                 </Badge>
               </button>
             ))}
+            {availableTags.length > MAX_COLLAPSED_TAGS && (
+              <button onClick={() => setTagsExpanded((v) => !v)} className="focus:outline-none">
+                <Badge variant="outline" className="cursor-pointer text-xs">
+                  {tagsExpanded ? "Weniger" : `+${availableTags.length - MAX_COLLAPSED_TAGS}`}
+                </Badge>
+              </button>
+            )}
             {hasFilters && (
               <button onClick={clearFilters} className="focus:outline-none">
                 <Badge
