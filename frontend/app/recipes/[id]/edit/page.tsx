@@ -28,7 +28,7 @@ export default function EditRecipePage({
     qc.setQueryData(["recipe", id], updated);
     qc.invalidateQueries({ queryKey: ["recipes"] });
     toast.success("Rezept gespeichert");
-    router.push(`/recipes/${updated.id}`);
+    router.replace(`/recipes/${updated.id}`);
   }
 
   return (
