@@ -546,6 +546,141 @@ async def add_recipe(
 
 
 @mcp.tool()
+async def update_recipe(
+    recipe_id: str,
+    name: str | None = None,
+    description: str | None = None,
+    servings: int | None = None,
+    prep_time_minutes: int | None = None,
+    cook_time_minutes: int | None = None,
+    difficulty: str | None = None,
+    instructions: list[str] | None = None,
+    tags: list[str] | None = None,
+    ingredients: list[dict[str, Any]] | None = None,
+    image_url: str | None = None,
+) -> str:
+    """Update an existing recipe. Only provided fields are changed.
+
+    Args:
+        recipe_id: UUID of the recipe to update.
+        name: New recipe name (must be unique).
+        description: Short description.
+        servings: Default number of servings.
+        prep_time_minutes: Preparation time in minutes.
+        cook_time_minutes: Cooking time in minutes.
+        difficulty: One of 'einfach', 'mittel', 'schwer'.
+        instructions: Ordered list of instruction strings (replaces existing).
+        tags: List of tag strings (replaces existing).
+        ingredients: If provided, replaces all existing ingredients. List of
+            dicts with keys:
+            - name: ingredient name (case-insensitive match to existing)
+            - amount: numeric amount (optional)
+            - unit: unit string like 'g', 'ml', 'EL' (optional)
+            - notes: preparation notes (optional)
+        image_url: URL to download a new recipe image from.
+
+    Returns:
+        Confirmation message, or error message.
+    """
+    try:
+        parsed_id = uuid.UUID(recipe_id)
+    except ValueError:
+        return f"Error: Invalid recipe_id '{recipe_id}'."
+
+    diff_enum: DifficultyEnum | None = None
+    if difficulty is not None:
+        try:
+            diff_enum = DifficultyEnum(difficulty.lower())
+        except ValueError:
+            valid = [d.value for d in DifficultyEnum]
+            return f"Error: Invalid difficulty '{difficulty}'. Valid values: {valid}"
+
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(
+            select(Recipe).where(Recipe.id == parsed_id, Recipe.is_active.is_(True))
+        )
+        recipe = result.scalar_one_or_none()
+        if recipe is None:
+            return f"Error: No active recipe found with ID '{recipe_id}'."
+
+        if name is not None:
+            dup = await db.execute(
+                select(Recipe).where(
+                    Recipe.name.ilike(name),
+                    Recipe.is_active.is_(True),
+                    Recipe.id != parsed_id,
+                )
+            )
+            if dup.scalar_one_or_none() is not None:
+                return f"Error: An active recipe named '{name}' already exists."
+
+        # Apply scalar updates
+        scalar_updates: dict[str, Any] = {}
+        if name is not None:
+            scalar_updates["name"] = name
+        if description is not None:
+            scalar_updates["description"] = description
+        if servings is not None:
+            scalar_updates["servings"] = servings
+        if prep_time_minutes is not None:
+            scalar_updates["prep_time_minutes"] = prep_time_minutes
+        if cook_time_minutes is not None:
+            scalar_updates["cook_time_minutes"] = cook_time_minutes
+        if diff_enum is not None:
+            scalar_updates["difficulty"] = diff_enum
+        if instructions is not None:
+            scalar_updates["instructions"] = instructions
+        if tags is not None:
+            scalar_updates["tags"] = tags
+
+        for field, value in scalar_updates.items():
+            setattr(recipe, field, value)
+
+        if ingredients is not None:
+            existing = await db.execute(
+                select(RecipeIngredient).where(RecipeIngredient.recipe_id == parsed_id)
+            )
+            for ri in existing.scalars().all():
+                await db.delete(ri)
+            await db.flush()
+
+            for ing_data in ingredients:
+                ing_name: str = ing_data["name"]
+                ing_result = await db.execute(
+                    select(Ingredient).where(Ingredient.name.ilike(ing_name))
+                )
+                ingredient = ing_result.scalar_one_or_none()
+                if ingredient is None:
+                    ingredient = Ingredient(name=ing_name)
+                    db.add(ingredient)
+                    await db.flush()
+
+                db.add(
+                    RecipeIngredient(
+                        recipe_id=parsed_id,
+                        ingredient_id=ingredient.id,
+                        amount=ing_data.get("amount"),
+                        unit=ing_data.get("unit"),
+                        notes=ing_data.get("notes"),
+                    )
+                )
+
+        await db.commit()
+
+        image_note = ""
+        if image_url:
+            try:
+                image_path = await download_and_save_image(recipe.id, image_url)
+                recipe.image_path = image_path
+                await db.commit()
+            except Exception as e:
+                logger.warning("Image download failed for recipe %s: %s", recipe.id, e)
+                image_note = f" (Image download failed: {e})"
+
+        return f"Recipe '{recipe.name}' updated successfully. ID: {recipe.id}{image_note}"
+
+
+@mcp.tool()
 async def search_recipes(
     query: str = "",
     tags: list[str] | None = None,
