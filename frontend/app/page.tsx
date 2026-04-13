@@ -175,7 +175,7 @@ export default function DashboardPage() {
     });
 
     return (
-        <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-8">
+        <div className="max-w-2xl lg:max-w-5xl xl:max-w-6xl mx-auto px-4 py-6 flex flex-col gap-6 lg:gap-8">
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div>
@@ -190,57 +190,64 @@ export default function DashboardPage() {
                 </Link>
             </div>
 
-            {/* Current plan content */}
-            {isLoading ? (
-                <div className="flex justify-center py-12">
-                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                </div>
-            ) : error || !plan ? (
-                <Card>
-                    <CardContent className="p-6 flex flex-col items-center gap-4 text-center">
-                        <CalendarDays className="h-10 w-10 text-muted-foreground" />
-                        <div>
-                            <p className="font-medium">Noch kein Wochenplan</p>
-                            <p className="text-sm text-muted-foreground mt-1">
-                                Erstelle deinen ersten Mahlzeitenplan für diese Woche.
-                            </p>
+            {/* Two-column layout on lg+ */}
+            <div className="flex flex-col gap-8 lg:grid lg:grid-cols-3 lg:items-start lg:gap-8">
+                {/* Main column: current plan */}
+                <div className="lg:col-span-2">
+                    {isLoading ? (
+                        <div className="flex justify-center py-12">
+                            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                         </div>
+                    ) : error || !plan ? (
+                        <Card>
+                            <CardContent className="p-6 flex flex-col items-center gap-4 text-center">
+                                <CalendarDays className="h-10 w-10 text-muted-foreground" />
+                                <div>
+                                    <p className="font-medium">Noch kein Wochenplan</p>
+                                    <p className="text-sm text-muted-foreground mt-1">
+                                        Erstelle deinen ersten Mahlzeitenplan für diese Woche.
+                                    </p>
+                                </div>
+                                <Link href="/plan">
+                                    <Button>Plan erstellen</Button>
+                                </Link>
+                            </CardContent>
+                        </Card>
+                    ) : (
+                        <PlanWidget planId={plan.id} />
+                    )}
+                </div>
+
+                {/* Sidebar: quick actions + top rated */}
+                <div className="flex flex-col gap-8">
+                    <section className="grid grid-cols-2 gap-3">
                         <Link href="/plan">
-                            <Button>Plan erstellen</Button>
+                            <Card className="hover:shadow-sm transition-shadow cursor-pointer">
+                                <CardContent className="p-4 flex flex-col items-center gap-2 text-center">
+                                    <CalendarDays className="h-6 w-6 text-primary" />
+                                    <span className="font-medium text-sm">Wochenpläne</span>
+                                    <span className="text-xs text-muted-foreground">
+                                        Alle Pläne anzeigen
+                                    </span>
+                                </CardContent>
+                            </Card>
                         </Link>
-                    </CardContent>
-                </Card>
-            ) : (
-                <PlanWidget planId={plan.id} />
-            )}
+                        <Link href="/recipes">
+                            <Card className="hover:shadow-sm transition-shadow cursor-pointer">
+                                <CardContent className="p-4 flex flex-col items-center gap-2 text-center">
+                                    <BookOpen className="h-6 w-6 text-primary" />
+                                    <span className="font-medium text-sm">Rezepte</span>
+                                    <span className="text-xs text-muted-foreground">
+                                        Rezeptsammlung durchsuchen
+                                    </span>
+                                </CardContent>
+                            </Card>
+                        </Link>
+                    </section>
 
-            {/* Quick actions */}
-            <section className="grid grid-cols-2 gap-3">
-                <Link href="/plan">
-                    <Card className="hover:shadow-sm transition-shadow cursor-pointer">
-                        <CardContent className="p-4 flex flex-col items-center gap-2 text-center">
-                            <CalendarDays className="h-6 w-6 text-primary" />
-                            <span className="font-medium text-sm">Wochenpläne</span>
-                            <span className="text-xs text-muted-foreground">
-                                Alle Pläne anzeigen
-                            </span>
-                        </CardContent>
-                    </Card>
-                </Link>
-                <Link href="/recipes">
-                    <Card className="hover:shadow-sm transition-shadow cursor-pointer">
-                        <CardContent className="p-4 flex flex-col items-center gap-2 text-center">
-                            <BookOpen className="h-6 w-6 text-primary" />
-                            <span className="font-medium text-sm">Rezepte</span>
-                            <span className="text-xs text-muted-foreground">
-                                Rezeptsammlung durchsuchen
-                            </span>
-                        </CardContent>
-                    </Card>
-                </Link>
-            </section>
-
-            <TopRatedSection />
+                    <TopRatedSection />
+                </div>
+            </div>
         </div>
     );
 }

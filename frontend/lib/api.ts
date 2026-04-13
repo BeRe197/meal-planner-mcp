@@ -250,6 +250,8 @@ export const recipesApi = {
         search?: string;
         difficulty?: Difficulty;
         max_prep_minutes?: number;
+        min_rating?: number;
+        sort_by?: string;
     }): Promise<Recipe[]> => {
         const q = new URLSearchParams();
         params?.tags?.forEach((t) => q.append("tags", t));
@@ -257,9 +259,15 @@ export const recipesApi = {
         if (params?.difficulty) q.set("difficulty", params.difficulty);
         if (params?.max_prep_minutes)
             q.set("max_prep_minutes", String(params.max_prep_minutes));
+        if (params?.min_rating)
+            q.set("min_rating", String(params.min_rating));
+        if (params?.sort_by)
+            q.set("sort_by", params.sort_by);
         const qs = q.toString();
         return request<Recipe[]>(`/recipes${qs ? `?${qs}` : ""}`);
     },
+
+    tags: (): Promise<string[]> => request<string[]>("/recipes/tags"),
 
     get: (id: string): Promise<Recipe> => request<Recipe>(`/recipes/${id}`),
 

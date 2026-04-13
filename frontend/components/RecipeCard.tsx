@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock, ChefHat } from "lucide-react";
+import { Clock, ChefHat, Calendar } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StarRating } from "@/components/StarRating";
@@ -42,7 +42,7 @@ export function RecipeCard({ recipe, className }: RecipeCardProps) {
             </p>
           )}
 
-          <div className="flex items-center gap-3 text-xs text-muted-foreground mt-auto pt-2">
+          <div className="flex items-center gap-3 text-xs text-muted-foreground mt-auto pt-2 flex-wrap">
             {time && (
               <span className="flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5" />
@@ -52,6 +52,10 @@ export function RecipeCard({ recipe, className }: RecipeCardProps) {
             <span className="flex items-center gap-1">
               <ChefHat className="h-3.5 w-3.5" />
               {recipe.servings} P.
+            </span>
+            <span className="flex items-center gap-1">
+              <Calendar className="h-3.5 w-3.5" />
+              {new Date(recipe.created_at).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })}
             </span>
           </div>
 

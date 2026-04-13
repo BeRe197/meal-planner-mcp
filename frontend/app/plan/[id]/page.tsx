@@ -602,7 +602,7 @@ export default function PlanDetailPage({
     const cookedEntries = plan.entries.filter((e) => e.status === "cooked");
 
     return (
-        <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-6">
+        <div className="max-w-2xl lg:max-w-4xl xl:max-w-5xl mx-auto px-4 py-6 flex flex-col gap-6">
             {/* Header */}
             <div className="flex items-center gap-3">
                 <Button
@@ -636,109 +636,113 @@ export default function PlanDetailPage({
                 </Button>
             </div>
 
-            {/* Progress */}
+            {/* Progress — always full width */}
             {plan.entries.length > 0 && <WeekProgress entries={plan.entries} />}
 
-            {/* Completion banner */}
-            {isComplete && (
-                <Card className="border-green-500/40 bg-green-500/5">
-                    <CardContent className="p-4 flex flex-col gap-3 items-center text-center">
-                        <PartyPopper className="h-8 w-8 text-green-600" />
-                        <div>
-                            <p className="font-semibold">Plan abgeschlossen!</p>
-                            <p className="text-sm text-muted-foreground">Alle Mahlzeiten wurden gekocht oder übersprungen.</p>
+            {/* Two-column layout on lg+ */}
+            <div className="flex flex-col gap-6 lg:grid lg:grid-cols-3 lg:items-start lg:gap-8">
+                {/* Main column: completion banner + next meal + queue */}
+                <div className="lg:col-span-2 flex flex-col gap-6">
+                    {isComplete && (
+                        <Card className="border-green-500/40 bg-green-500/5">
+                            <CardContent className="p-4 flex flex-col gap-3 items-center text-center">
+                                <PartyPopper className="h-8 w-8 text-green-600" />
+                                <div>
+                                    <p className="font-semibold">Plan abgeschlossen!</p>
+                                    <p className="text-sm text-muted-foreground">Alle Mahlzeiten wurden gekocht oder übersprungen.</p>
+                                </div>
+                                <Button size="sm" onClick={() => router.push("/plan")}>
+                                    Neuen Plan erstellen
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    )}
+
+                    {nextEntry && (
+                        <NextMealCard
+                            entry={nextEntry}
+                            planId={planId}
+                            onCooked={handleCookedAction}
+                        />
+                    )}
+
+                    {/* Queue */}
+                    <div className="flex flex-col gap-3">
+                        <div className="flex items-center justify-between">
+                            <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
+                                Warteschlange
+                            </h2>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="gap-1.5 h-7 text-muted-foreground hover:text-primary"
+                                onClick={() => setShowAdd(true)}
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                Hinzufügen
+                            </Button>
                         </div>
-                        <Button size="sm" onClick={() => router.push("/plan")}>
-                            Neuen Plan erstellen
-                        </Button>
-                    </CardContent>
-                </Card>
-            )}
 
-            {/* Next meal */}
-            {nextEntry && (
-                <NextMealCard
-                    entry={nextEntry}
-                    planId={planId}
-                    onCooked={handleCookedAction}
-                />
-            )}
-
-            {/* Queue */}
-            <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                    <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
-                        Warteschlange
-                    </h2>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="gap-1.5 h-7 text-muted-foreground hover:text-primary"
-                        onClick={() => setShowAdd(true)}
-                    >
-                        <Plus className="h-3.5 w-3.5" />
-                        Hinzufügen
-                    </Button>
+                        {queueEntries.length === 0 ? (
+                            <div className="flex flex-col items-center gap-3 py-8 text-center text-muted-foreground">
+                                <p className="text-sm">Keine Mahlzeiten geplant.</p>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="gap-1.5"
+                                    onClick={() => setShowAdd(true)}
+                                >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Mahlzeit hinzufügen
+                                </Button>
+                            </div>
+                        ) : (
+                            <DndContext
+                                sensors={sensors}
+                                collisionDetection={closestCenter}
+                                onDragEnd={handleDragEnd}
+                            >
+                                <SortableContext
+                                    items={queueEntries.map((e) => e.id)}
+                                    strategy={verticalListSortingStrategy}
+                                >
+                                    <div className="flex flex-col gap-2">
+                                        {queueEntries.map((entry) => (
+                                            <SortableQueueCard
+                                                key={entry.id}
+                                                entry={entry}
+                                                planId={planId}
+                                                onRemove={(id) => removeEntry(id)}
+                                                onStatusChange={handleStatusChange}
+                                            />
+                                        ))}
+                                    </div>
+                                </SortableContext>
+                            </DndContext>
+                        )}
+                    </div>
                 </div>
 
-                {queueEntries.length === 0 ? (
-                    <div className="flex flex-col items-center gap-3 py-8 text-center text-muted-foreground">
-                        <p className="text-sm">Keine Mahlzeiten geplant.</p>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-1.5"
-                            onClick={() => setShowAdd(true)}
-                        >
-                            <Plus className="h-3.5 w-3.5" />
-                            Mahlzeit hinzufügen
-                        </Button>
+                {/* Sidebar: cooked history */}
+                {cookedEntries.length > 0 && (
+                    <div className="flex flex-col gap-3">
+                        <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
+                            Gekocht ({cookedEntries.length})
+                        </h2>
+                        <div className="flex flex-col gap-2">
+                            {cookedEntries.map((entry) => (
+                                <SortableQueueCard
+                                    key={entry.id}
+                                    entry={entry}
+                                    planId={planId}
+                                    onRemove={(id) => removeEntry(id)}
+                                    onStatusChange={handleStatusChange}
+                                />
+                            ))}
+                        </div>
                     </div>
-                ) : (
-                    <DndContext
-                        sensors={sensors}
-                        collisionDetection={closestCenter}
-                        onDragEnd={handleDragEnd}
-                    >
-                        <SortableContext
-                            items={queueEntries.map((e) => e.id)}
-                            strategy={verticalListSortingStrategy}
-                        >
-                            <div className="flex flex-col gap-2">
-                                {queueEntries.map((entry) => (
-                                    <SortableQueueCard
-                                        key={entry.id}
-                                        entry={entry}
-                                        planId={planId}
-                                        onRemove={(id) => removeEntry(id)}
-                                        onStatusChange={handleStatusChange}
-                                    />
-                                ))}
-                            </div>
-                        </SortableContext>
-                    </DndContext>
                 )}
             </div>
-
-            {/* Cooked section */}
-            {cookedEntries.length > 0 && (
-                <div className="flex flex-col gap-3">
-                    <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
-                        Gekocht ({cookedEntries.length})
-                    </h2>
-                    <div className="flex flex-col gap-2">
-                        {cookedEntries.map((entry) => (
-                            <SortableQueueCard
-                                key={entry.id}
-                                entry={entry}
-                                planId={planId}
-                                onRemove={(id) => removeEntry(id)}
-                                onStatusChange={handleStatusChange}
-                            />
-                        ))}
-                    </div>
-                </div>
-            )}
 
             {/* FAB add */}
             <div className="fixed bottom-[calc(var(--bottom-nav-h)+1rem)] right-4 sm:hidden">

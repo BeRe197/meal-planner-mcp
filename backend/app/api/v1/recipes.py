@@ -110,12 +110,26 @@ def _build_recipe_response(
     )
 
 
+@router.get("/tags", response_model=list[str])
+async def list_tags(db: AsyncSession = Depends(get_db)) -> Any:
+    result = await db.execute(
+        select(Recipe.tags).where(Recipe.is_active.is_(True))
+    )
+    all_tags: set[str] = set()
+    for row in result.all():
+        if row[0]:
+            all_tags.update(row[0])
+    return sorted(all_tags)
+
+
 @router.get("/", response_model=list[RecipeResponse])
 async def list_recipes(
     tags: list[str] | None = Query(None),
     search: str | None = Query(None),
     difficulty: DifficultyEnum | None = Query(None),
     max_prep_minutes: int | None = Query(None),
+    min_rating: float | None = Query(None),
+    sort_by: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ) -> Any:
     stmt = select(Recipe).where(Recipe.is_active.is_(True))
@@ -130,6 +144,15 @@ async def list_recipes(
     if max_prep_minutes is not None:
         stmt = stmt.where(Recipe.prep_time_minutes <= max_prep_minutes)
 
+    if sort_by == "name_asc":
+        stmt = stmt.order_by(Recipe.name.asc())
+    elif sort_by == "name_desc":
+        stmt = stmt.order_by(Recipe.name.desc())
+    elif sort_by == "created_at_asc":
+        stmt = stmt.order_by(Recipe.created_at.asc())
+    else:
+        stmt = stmt.order_by(Recipe.created_at.desc())
+
     result = await db.execute(stmt)
     recipes = list(result.scalars().all())
 
@@ -137,10 +160,17 @@ async def list_recipes(
     ingredients_map = await _get_ingredients_for_recipes(db, recipe_ids)
     ratings_map = await _get_ratings_for_recipes(db, recipe_ids)
 
-    return [
+    responses = [
         _build_recipe_response(r, ingredients_map[r.id], *ratings_map[r.id])
         for r in recipes
     ]
+
+    if min_rating is not None:
+        responses = [r for r in responses if r.avg_rating is not None and r.avg_rating >= min_rating]
+    if sort_by == "rating_desc":
+        responses = sorted(responses, key=lambda r: r.avg_rating or 0, reverse=True)
+
+    return responses
 
 
 @router.get("/{recipe_id}", response_model=RecipeResponse)

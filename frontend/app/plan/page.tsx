@@ -153,7 +153,7 @@ export default function PlanListPage() {
     }
 
     return (
-        <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-6">
+        <div className="max-w-2xl lg:max-w-4xl xl:max-w-5xl mx-auto px-4 py-6 flex flex-col gap-6">
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-bold">Pläne</h1>
                 <Button size="sm" className="gap-1.5" onClick={() => setShowNew(true)}>
