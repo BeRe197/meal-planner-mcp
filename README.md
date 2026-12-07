@@ -1,6 +1,22 @@
-# Meal Planner
+# meal-planner-mcp
 
-A self-hosted weekly meal planning app with a recipe database, shopping-list generator, and Claude MCP integration. Designed to run on a Raspberry Pi 5.
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+A self-hosted weekly meal planning app with a recipe database, shopping-list generator, and [MCP](https://modelcontextprotocol.io) integration so an AI assistant such as Claude can plan meals and import recipes for you. Built to run on a Raspberry Pi 5, but any Docker host works.
+
+## Features
+
+- Recipe database with ingredients, steps, tags, images and ratings
+- Queue-based meal plans with "cooked" tracking and history
+- Aggregated shopping list per plan
+- Cook mode for step-by-step cooking
+- Installable PWA, light and dark theme
+- MCP server (`/api/mcp`) exposing recipes, plans, ratings and history to AI assistants
+
+> **Note:** the web UI and the example assistant prompts in [`docs/`](docs/) are in German.
+
+> [!WARNING]
+> The app has **no authentication**. Anyone who can reach the server can read and change all data, including through the MCP endpoint. Run it only on a trusted home network and do not expose it to the internet without putting your own auth in front of it (e.g. a reverse proxy with basic auth, a VPN, or Tailscale). See [SECURITY.md](SECURITY.md).
 
 ## Architecture
 
@@ -23,20 +39,20 @@ Browser / Claude ──────▶│  nginx :443 (HTTPS, self-signed cert) 
 
 ## Prerequisites
 
-- Docker and Docker Compose v2 (installed on the Pi)
+- Docker and Docker Compose v2 (on the host that runs the stack, e.g. a Raspberry Pi)
 - Git
 
 ## Quick Start
 
 ```bash
 # 1. Clone the repo
-git clone <repo-url> meal-planner
-cd meal-planner
+git clone https://github.com/BeRe197/meal-planner-mcp.git
+cd meal-planner-mcp
 
 # 2. Create and fill in your .env file
 cp .env.example .env
 # Edit .env: set POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DATABASE_URL, SECRET_KEY
-# Also set PI_IP to your Raspberry Pi's local IP (e.g. 192.168.1.100)
+# Also set PI_IP to the LAN IP of the host running the stack (e.g. 192.168.1.100)
 
 # 3. Build and start
 make build
@@ -160,3 +176,15 @@ npm run dev    # dev server
 npm run build  # production build
 npm run lint   # lint
 ```
+
+## Claude Project Instructions
+
+[`docs/claude-project-instructions.md`](docs/claude-project-instructions.md) and [`docs/claude-project-instructions-recipe-import.md`](docs/claude-project-instructions-recipe-import.md) are example system prompts (in German) for a Claude Project that uses the MCP tools to plan weekly menus and import recipes from websites. Adapt the household preferences to your own.
+
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
