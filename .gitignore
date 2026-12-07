@@ -42,3 +42,13 @@ Thumbs.db
 
 # certs
 *.crt
+
+# TypeScript incremental build info
+*.tsbuildinfo
+
+# Local tool state
+.claude/settings.local.json
+.jbeval/
+
+# Database backups created by `make backup` (contain your data)
+backup_*.sql.gz
